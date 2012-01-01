@@ -1,0 +1,59 @@
+#ifndef __PATH_H__
+#define __PATH_H__
+
+#include <inttypes.h>
+
+#define PATH_FLAG_NO_REACHABILITY (1<<0)
+
+#define PATH_DIFF_FLAG_FIX_STARS (1<<0)
+#define PATH_DIFF_FLAG_FILL_MISSING (1<<1)
+#define PATH_DIFF_FLAG_IGNORE_BALANCERS (1<<2)
+
+struct path;
+struct pathhop;
+struct iface;
+struct pathdb;
+
+struct path * path_create_copy(const struct path *path);
+struct path * path_create_str(const char *buf);
+void path_destroy(struct path *path);
+void path_destroy_void(void *path);
+/* the returned string is owned and should be freed by the caller. */
+char * path_tostr(const struct path *p);
+/* computes the number of disjoint changes in a path. */
+int path_diff(struct path *p1, struct path *p2, uint32_t diff_flags);
+/* checks whether [p] agrees with [ip] at [ttl] with [flowid]. returns 1 if
+ * there is a change and 0 otherwise. */
+int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
+		uint32_t ip);
+
+uint32_t path_dst(const struct path *p);
+const uint32_t * path_dstptr(const struct path *p);
+struct timespec path_tstamp(const struct path *p);
+struct pavl_table * path_interfaces(const struct path *p);
+/* [p]'s identifier (computed after calling pathdb_alias on [p]). */
+int path_alias(const struct path *p);
+void path_alias_set(struct path *p, int alias);
+
+struct iface * iface_create_copy(const struct iface *origin);
+void iface_destroy(struct iface *iface);
+void iface_destroy_void(void *vi, void *dummy);
+int iface_cmp_ip(const void *v1, const void *v2);
+int iface_cmp_ip_data(const void *v1, const void *v2, void *dummy);
+int iface_cmp_ip_ttl_data(const void *v1, const void *v2, void *dummy);
+char * iface_tostr(const struct iface *iface);
+void iface_logd(unsigned verbosity, const struct iface *iface);
+void iface_logl(unsigned verbosity, const struct iface *iface);
+
+int iface_ttl(const struct iface *iface);
+int iface_random_flowid(const struct iface *iface);
+
+/* this is a per-destination database of paths. it is used to associate a
+ * unique identifier with a path. */
+struct pathdb * pathdb_create(void);
+void pathdb_destroy(struct pathdb *db);
+/* this function will copy [p] if it is not in the database and set the path's
+ * identifier in [p]. */
+void pathdb_alias(struct pathdb *db, struct path *p);
+
+#endif

@@ -1,0 +1,39 @@
+#ifndef __OPTS_H__
+#define __OPTS_H__
+
+#include <inttypes.h>
+
+#define OPTS_MAX_DSTS (1<<16)
+#define OPTS_DST_LINELENGTH 96
+
+struct opts {
+	/* list of destinations to probe (-d) */
+	uint32_t *dstlist;
+	/* the number of destinations in dst_list */
+	int dstcnt;
+	/* interface to use for measurements (-i) */
+	char *iface;
+	/* probing budget, in probes per second (-l) */
+	double probing_budget;
+	/* minimum path inter-probing period, in seconds (-m) */
+	int min_probe_period;
+	/* maximum path inter-probing period, in seconds (-M) */
+	int max_probe_period;
+	/* file containing path stability history for NN4 (-s) */
+	char *nn4_fn;
+	/* prediction horizon used in nn4fn (-S) */
+	double nn4_prediction_horizon;
+	/* do not track, just measure paths once then exit (-t) */
+	int skip_tracking;
+};
+
+/* prints command line parameter information. */
+void opts_usage(int argc, char **argv);
+
+/* returns NULL on error, otherwise a complete instance of struct opts. */
+struct opts * opts_parse(int argc, char **argv);
+
+/* frees memory used by opts */
+void opts_destroy(struct opts *opts);
+
+#endif

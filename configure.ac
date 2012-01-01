@@ -1,0 +1,45 @@
+AC_INIT([ctrack], [0.1], [cunha@dcc.ufmg.br])
+AM_INIT_AUTOMAKE([foreign -Wall -Werror])
+
+AC_PROG_CC
+AC_PROG_CC_STDC
+AC_PROG_INSTALL
+AC_PROG_LN_S
+# AC_CHECK_PROGS([PARISEXEC], [paristr paris-traceroute], [:])
+# if test "$PARISEXEC" = :; then
+#	AC_MSG_ERROR([ctrack requires paris-traceroute])
+# fi
+# AC_DEFINE([PARIS_TRACEROUTE_EXEC], PARISEXEC, [paris-traceroute executable])
+
+AC_CHECK_LIB([pthread], [pthread_create])
+AC_CHECK_LIB([pthread], [pthread_mutex_init])
+AC_CHECK_LIB([pcap], [pcap_loop])
+AC_CHECK_LIB([rt], [clock_gettime])
+AC_CHECK_LIB([net], [libnet_init])
+AC_CHECK_LIB([m], [exp])
+AC_CHECK_LIB([nlopt], [nlopt_create])
+
+AC_CHECK_HEADERS([stdlib.h stddef.h stdio.h string.h unistd.h inttypes.h])
+AC_CHECK_HEADERS([math.h time.h pthread.h assert.h limits.h fcntl.h])
+AC_CHECK_HEADERS([arpa/inet.h])
+AC_CHECK_HEADERS([sys/resource.h])
+AC_CHECK_HEADERS([libnet.h])
+AC_CHECK_HEADERS([nlopt.h])
+
+AC_CHECK_FUNCS([strchr strdup strerror])
+AC_CHECK_FUNCS([clock_gettime])
+AC_CHECK_FUNCS([memset])
+
+AC_FUNC_MALLOC
+
+AC_TYPE_UINT8_T
+AC_TYPE_UINT16_T
+AC_TYPE_UINT32_T
+AC_TYPE_UINT64_T
+AC_TYPE_SIZE_T
+AC_TYPE_OFF_T
+
+AC_CONFIG_HEADERS([config.h])
+AC_CONFIG_FILES([Makefile src/Makefile src/tests/Makefile])
+
+AC_OUTPUT

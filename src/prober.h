@@ -1,0 +1,36 @@
+#ifndef __PROBER_H__
+#define __PROBER_H__
+
+#include <inttypes.h>
+
+struct prober;
+
+/* the [path_str] parameter contains the textual output from paris-traceroute
+ * and must be freed by the callback function. */
+typedef void (*prober_trace_cb)(char *path_str, void *user_data);
+
+/* this function returns the result of a probe on a path to the caller.
+ * [answer_ip] will be UINT32_MAX if there is no answer. */
+typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
+		uint32_t answer_ip, void *user_data);
+
+/* a prober is a dtrack-oriented wrapper around paris-traceroute and the
+ * confirm module. [device] should be the name of the interface used by the
+ * confirmation module to send probes, e.g., eth0 (paris-traceroute picks its
+ * interface independently). [probe_cb] and [trace_cb] get called with
+ * [user_data] when the confirmation modules answers a probe request and when
+ * paris-traceroute finishes running a trace request, respectively. */
+struct prober * prober_create(const char *device, prober_probe_cb probe_cb,
+		prober_trace_cb trace_cb, void *user_data);
+void prober_destroy(struct prober *p);
+
+/* uses the confirm module to send a probe to a given [dst], [ttl], using a
+ * given [flowid]. when an answer is received (or when all retransmissions
+ * timeout), the [probe_cb] callback is called. */
+void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
+
+/* this runs paris-traceroute towards [dst]. when paris-traceroute finishes,
+ * the [trace_cb] callback will be called. */
+void prober_trace(struct prober *p, uint32_t dst);
+
+#endif

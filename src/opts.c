@@ -1,0 +1,160 @@
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include <arpa/inet.h>
+
+#include "log.h"
+#include "opts.h"
+
+/*****************************************************************************
+ * static declarations
+ ****************************************************************************/
+extern char *optarg;
+extern int optind, opterr, optopt;
+
+static int read_dst_list(struct opts *opts, char *optarg);
+
+/*****************************************************************************
+ * public implementations
+ ****************************************************************************/
+void opts_usage(int argc, char **argv)
+{
+printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
+printf(" -s FILE -S SECS [-t]\n");
+printf("\n");
+printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
+printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
+printf("\t-i DEV\t\tuse network DEV (e.g., eth0).\n");
+printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
+printf("\t-m SECS\t\tminimum probing period in a path (seconds).\n");
+printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
+printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
+printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
+printf("\t-t\t\ttest run. measure once and exit.\n");
+}
+
+struct opts * opts_parse(int argc, char **argv)
+{
+	char opt;
+	char *optstring = "d:i:l:m:M:s:S:t";
+
+	struct opts *opts = malloc(sizeof(struct opts));
+	if(!opts) logea(__FILE__, __LINE__, NULL);
+	opts->dstlist = NULL;
+	opts->dstcnt = 0;
+	opts->iface = NULL;
+	opts->probing_budget = 0;
+	opts->min_probe_period = 0;
+	opts->max_probe_period = 0;
+	opts->nn4_fn = NULL;
+	opts->nn4_prediction_horizon = 0;
+	opts->skip_tracking = 0;
+
+	while((opt = getopt(argc, argv, optstring)) != -1) {
+		switch(opt) {
+		case 'd':
+			if(read_dst_list(opts, optarg)) goto out_eval;
+			break;
+		case 'i':
+			opts->iface = strdup(optarg);
+			if(!opts->iface) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'l':
+			opts->probing_budget = atof(optarg);
+			if(opts->probing_budget <= 0) goto out_eval;
+			break;
+		case 'm':
+			opts->min_probe_period = atoi(optarg);
+			if(opts->min_probe_period <= 0) goto out_eval;
+			break;
+		case 'M':
+			opts->max_probe_period = atoi(optarg);
+			if(opts->max_probe_period <= 0) goto out_eval;
+			break;
+		case 's':
+			opts->nn4_fn = strdup(optarg);
+			if(!opts->nn4_fn) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'S':
+			opts->nn4_prediction_horizon = atof(optarg);
+			break;
+		case 't':
+			opts->skip_tracking = 1;
+			break;
+		default:
+			goto out_eval;
+			break;
+		}
+	}
+
+	if(opts->dstlist == NULL || opts->iface == NULL ||
+			opts->probing_budget == 0 ||
+			opts->min_probe_period == 0 ||
+			opts->max_probe_period == 0 ||
+			opts->nn4_fn == NULL ||
+			opts->nn4_prediction_horizon == 0) goto out_destroy;
+
+	return opts;
+
+	out_eval:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	logd(LOG_FATAL, "invalid value for parameter -%c\n", opt);
+	out_destroy:
+	opts_destroy(opts);
+	return NULL;
+}
+
+void opts_destroy(struct opts *opts)
+{
+	if(opts->nn4_fn) free(opts->nn4_fn);
+	if(opts->dstlist) free(opts->dstlist);
+	if(opts->iface) free(opts->iface);
+	free(opts);
+}
+
+/*****************************************************************************
+ * static implementations
+ ****************************************************************************/
+static int read_dst_list(struct opts *opts, char *optarg)
+{
+	int ndsts = 0;
+	char line[OPTS_DST_LINELENGTH];
+	FILE *fd = fopen(optarg, "r");
+	if(!fd) goto out;
+
+	opts->dstlist = malloc(OPTS_MAX_DSTS * sizeof(uint32_t));
+	if(!opts->dstlist) logea(__FILE__, __LINE__, NULL);
+
+	while(fgets(line, OPTS_DST_LINELENGTH, fd)) {
+		if(ndsts >= OPTS_MAX_DSTS) {
+			logd(1, "maximum number of destinations is %d.\n",
+					OPTS_MAX_DSTS);
+			logd(1, "you can change OPTS_MAX_DSTS in opts.h\n");
+			logd(1, "running with the first %d destinations\n",
+					OPTS_MAX_DSTS);
+			break;
+		}
+		if(strchr(line, '\n')) *strchr(line, '\n') = '\0';
+		if(strchr(line, '\r')) *strchr(line, '\r') = '\0';
+		int r = inet_pton(AF_INET, line, &(opts->dstlist[ndsts]));
+		if(r != 1) goto out_list;
+		ndsts++;
+
+	}
+	opts->dstcnt = ndsts;
+
+	fclose(fd);
+	return 0;
+
+	out_list:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	logd(LOG_FATAL, "input line: [%s]\n", line);
+	free(opts->dstlist);
+	fclose(fd);
+	out:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	return -1;
+}
+
