@@ -25,6 +25,7 @@ map_create(map_keycmp_func *cmp, void *param, struct libavl_allocator *alloc)
 	map->alloc = alloc;
 	map->param = param;
 	map->table = pavl_create(map_entry_cmp, map, alloc);
+	map->itemfunc = NULL;
 	return map;
 }
 
@@ -96,9 +97,12 @@ void map_assert_insert(struct pavl_map *map, const void *key, void *data)
 
 void *map_assert_delete(struct pavl_map *map, const void *key)
 {
-	struct pavl_map_entry entry;
+	struct pavl_map_entry entry, *ret;
 	entry.key = key;
-	return pavl_assert_delete(map->table, &entry);
+	ret = pavl_assert_delete(map->table, &entry);
+	void *data = ret->data;
+	map_entry_destroy(ret, map);
+	return data;
 }
 
 /* traverser functions *******************************************************/
@@ -210,8 +214,9 @@ static void map_entry_destroy(void *ventry, void *vmap)
 {
 	struct pavl_map *map = (struct pavl_map *)vmap;
 	struct pavl_map_entry *entry = (struct pavl_map_entry *)ventry;
-	if(map->itemfunc) map->itemfunc((void *)entry->key, entry->data,
-			map->param);
+	if(map->itemfunc) {
+		map->itemfunc((void *)entry->key, entry->data, map->param);
+	}
 	map->alloc->libavl_free(map->alloc, entry);
 }
 

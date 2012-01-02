@@ -42,9 +42,8 @@ void wait_forever(void)
 	if(sigaction(SIGTERM, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
 #endif
 
-	// struct timespec three_years = {86400*365*3, 0};
-	struct timespec five_minutes = {60*5, 0};
-	nanosleep(&five_minutes, NULL);
+	struct timespec three_years = {86400*365*3, 0};
+	nanosleep(&three_years, NULL);
 	finish(1);
 }
 

@@ -261,10 +261,17 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 	for(int i = 0; i < hop->nifaces; i++) {
 		struct iface *iface = hop->ifaces[i];
 		if(iface->ip == ip) {
+			return 0;
+			/* The following can be used to also check if [iface]
+			 * contains [flowid]. It's commented out because we
+			 * are not sure if flowids are stable over time or if
+			 * the confirm module is sending the same flowids
+			 * that paris-traceroute is sending.
 			for(int j = 0; j < iface->nflowids; j++) {
 				if(iface->flowids[j] == flowid) return 0;
 			}
 			logd(LOG_INFO, "%s: change due to flowid\n", __func__);
+			 */
 		}
 	}
 

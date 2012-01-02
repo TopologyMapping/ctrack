@@ -1,4 +1,4 @@
-AC_INIT([ctrack], [0.1], [cunha@dcc.ufmg.br])
+AC_INIT([ctrack], [1.0], [cunha@dcc.ufmg.br])
 AM_INIT_AUTOMAKE([foreign -Wall -Werror])
 
 AC_PROG_CC

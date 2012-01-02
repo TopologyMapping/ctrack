@@ -150,7 +150,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	close(fd);
 	out_rmfile:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-	sprintf(aux, "paristr/run.%s.out", addr);
+	sprintf(aux, "run.%s.out", addr);
 	unlink(aux);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);

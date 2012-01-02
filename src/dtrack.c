@@ -83,7 +83,14 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		if(!dt->newpath_post) logea(__FILE__, __LINE__, NULL);
 	}
 
-	pthread_mutex_init(&dt->mutex, NULL);
+	pthread_mutexattr_t mattr;
+	pthread_mutexattr_init(&mattr);
+	if(pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_RECURSIVE_NP)) {
+		goto out_newpath;
+	}
+	pthread_mutex_init(&dt->mutex, &mattr);
+	pthread_mutexattr_destroy(&mattr);
+
 	{
 		int i;
 		struct timespec ten_seconds = {10, 0};
@@ -105,6 +112,8 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	out_mutex:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	pthread_mutex_destroy(&dt->mutex);
+	out_newpath:
+	loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(dt->newpath_post) free(dt->newpath_post);
 	seq_destroy(dt->seq);
 	out_prober:
@@ -264,7 +273,8 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 	if(!p) logea(__FILE__, __LINE__, "bug: probe to untracked destination");
 
 	char *status = "match";
-	if(path_check_change(p, ttl, flowid, answer_ip)) {
+	if(path_check_change(p, ttl-1, flowid, answer_ip)) {
+		/* -1 because arrays start counting from zero, routers at 1 */
 		status = "change";
 		dtrack_retrace_enqueue(dt, dst);
 	}

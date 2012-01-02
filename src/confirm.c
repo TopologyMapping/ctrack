@@ -163,6 +163,7 @@ void confirm_destroy(struct confirm *confirm) /* {{{ */
 	i = pthread_join(confirm->thread, &r);
 	if(i || r != PTHREAD_CANCELED)
 		logd(5, "%s join(%s) ret(%p)\n", __func__, strerror(errno), r);
+	pthread_mutex_unlock(&confirm->evlist_mut);
 	if(pthread_mutex_destroy(&confirm->evlist_mut))
 		logd(5, "%s event_mut %s\n", __func__, strerror(errno));
 	if(pthread_cond_destroy(&confirm->event_cond))
