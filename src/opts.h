@@ -25,6 +25,10 @@ struct opts {
 	double nn4_prediction_horizon;
 	/* do not track, just measure paths once then exit (-t) */
 	int skip_tracking;
+	/* path to paris-traceroute executable (-p) */
+	char *paristr_path;
+	/* http path to post new paths (-C) */
+	char *newpath_post;
 };
 
 /* prints command line parameter information. */

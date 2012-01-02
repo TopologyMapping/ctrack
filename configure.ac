@@ -16,6 +16,7 @@ AC_CHECK_LIB([pthread], [pthread_mutex_init])
 AC_CHECK_LIB([pcap], [pcap_loop])
 AC_CHECK_LIB([rt], [clock_gettime])
 AC_CHECK_LIB([net], [libnet_init])
+AC_CHECK_LIB([curl], [curl_easy_perform])
 AC_CHECK_LIB([m], [exp])
 AC_CHECK_LIB([nlopt], [nlopt_create])
 
@@ -40,6 +41,6 @@ AC_TYPE_SIZE_T
 AC_TYPE_OFF_T
 
 AC_CONFIG_HEADERS([config.h])
-AC_CONFIG_FILES([Makefile src/Makefile src/tests/Makefile])
+AC_CONFIG_FILES([Makefile src/Makefile tests/Makefile])
 
 AC_OUTPUT

@@ -1,4 +1,4 @@
-bin_PROGRAMS = test-seq test-path test-pac test-pathdb test-features
+noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features
 
 test_seq_SOURCES = test-seq.c ../src/seq.c ../src/seq.h \
 		   ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \

@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <string.h>
 #include <stdio.h>
 #include <unistd.h>
 
@@ -18,12 +19,14 @@ struct prober {
 	prober_trace_cb trace_cb;
 	void *cb_data;
 	struct confirm *confirm;
+	char *paristr_path;
 	int refcnt;
 };
 
 struct trace_data {
 	uint32_t dst;
 	struct prober *prober;
+	char *paristr_path;
 };
 
 static void prober_probe_reply(struct confirm_query *q);
@@ -32,14 +35,16 @@ static void * prober_trace_thread(void *vdata);
 /*****************************************************************************
  * public implementations
  ****************************************************************************/
-struct prober * prober_create(const char *device, prober_probe_cb p, /* {{{ */
-		prober_trace_cb t, void *cb_data) {
+struct prober * prober_create(const struct opts *opts, /* {{{ */
+		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
 	struct prober *prober = malloc(sizeof(struct prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(device);
+	prober->confirm = confirm_create(opts->iface);
+	prober->paristr_path = strdup(opts->paristr_path);
+	if(!prober->paristr_path) logea(__FILE__, __LINE__, NULL);
 	prober->refcnt = 0;
 	return prober;
 } /* }}} */
@@ -50,6 +55,7 @@ void prober_destroy(struct prober *p) { /* {{{ */
 		return;
 	}
 	confirm_destroy(p->confirm);
+	free(p->paristr_path);
 	free(p);
 } /* }}} */
 
@@ -68,6 +74,7 @@ void prober_trace(struct prober *p, uint32_t dst) { /* {{{ */
 	if(!vdata) logea(__FILE__, __LINE__, NULL);
 	vdata->dst = dst;
 	vdata->prober = p;
+	vdata->paristr_path = p->paristr_path;
 
 	pthread_t tracer;
 	if(pthread_create(&tracer, NULL, prober_trace_thread, vdata)) {
@@ -106,19 +113,19 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 static void * prober_trace_thread(void *vdata) /* {{{ */
 {
 	struct trace_data *data = (struct trace_data *)vdata;
-	char *format = "cd paristr/ && ./paristr -a exhaustive -n -p icmp %s > run.%s.out";
+	char *format = "%s -a exhaustive -n -p icmp %s > run.%s.out";
 	char aux[128];
 
 	logd(LOG_INFO, "%s starting\n", __func__);
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
-	sprintf(aux, format, addr, addr);
+	sprintf(aux, format, data->paristr_path, addr, addr);
 	if(-1 == system(aux)) goto out;
 
 	logd(LOG_INFO, "%s paristr completed\n", __func__);
 
-	sprintf(aux, "paristr/run.%s.out", addr);
+	sprintf(aux, "run.%s.out", addr);
 	int fd = open(aux, O_RDONLY);
 	if(fd == -1) goto out_rmfile;
 

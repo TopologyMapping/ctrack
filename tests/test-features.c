@@ -5,10 +5,10 @@
 #include <math.h>
 #include <arpa/inet.h>
 
-#include "../timespec.h"
-#include "../featcalc.h"
-#include "../opts.h"
-#include "../log.h"
+#include "src/timespec.h"
+#include "src/featcalc.h"
+#include "src/opts.h"
+#include "src/log.h"
 
 #define LINELEN 4096
 

@@ -10,6 +10,7 @@
 #include "dlist.h"
 #include "timespec.h"
 #include "alloc.h"
+#include "curlpost.h"
 
 /*****************************************************************************
  * static declarations
@@ -30,7 +31,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack);
 static void dtrack_trace_cb(char *buf, void *vtrack);
 
-static void dtrack_store_path(const struct path *newpath);
+static void dtrack_store_path(const struct dtrack *dt, const struct path *np);
 static void dtrack_store_probe(const struct dtrack *dt,
 		const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, const char *status);
@@ -71,11 +72,16 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 
 	dt->alloc = alloc_create(opts, dt->tstamp);
 	if(!dt->alloc) goto out_pathdb;
-	dt->prober = prober_create(opts->iface, dtrack_probe_cb,
-			dtrack_trace_cb, dt);
+	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
 	if(!dt->prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
+
+	dt->newpath_post = NULL;
+	if(opts->newpath_post) {
+		dt->newpath_post = strdup(opts->newpath_post);
+		if(!dt->newpath_post) logea(__FILE__, __LINE__, NULL);
+	}
 
 	pthread_mutex_init(&dt->mutex, NULL);
 	{
@@ -99,6 +105,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	out_mutex:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	pthread_mutex_destroy(&dt->mutex);
+	if(dt->newpath_post) free(dt->newpath_post);
 	seq_destroy(dt->seq);
 	out_prober:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
@@ -142,6 +149,7 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 		loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
 
+	if(dt->newpath_post) free(dt->newpath_post);
 	seq_destroy(dt->seq);
 	prober_destroy(dt->prober);
 	alloc_destroy(dt->alloc);
@@ -295,7 +303,7 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 		path_destroy(oldpath);
 	}
 	pathdb_alias(dt->pathdb, newpath);
-	dtrack_store_path(newpath);
+	dtrack_store_path(dt, newpath);
 
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
@@ -408,10 +416,12 @@ static void dtrack_dst2path_free(void *dst, void *vpath, void *dummy) /* {{{ */
 	path_destroy(path);
 } /* }}} */
 
-static void dtrack_store_path(const struct path *newpath) /* {{{ */
+static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
+		const struct path *newpath)
 {
 	char *pstr = path_tostr(newpath);
 	logd(LOG_INFO, "new path: %s\n", pstr);
+	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
 	free(pstr);
 } /* }}} */
 

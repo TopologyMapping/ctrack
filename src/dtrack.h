@@ -35,6 +35,8 @@ struct dtrack {
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
+	
+	char *newpath_post;
 
 	pthread_t thread;
 	pthread_mutex_t mutex;

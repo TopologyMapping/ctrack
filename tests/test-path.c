@@ -4,8 +4,8 @@
 #include <time.h>
 #include <math.h>
 
-#include "../path.h"
-#include "../log.h"
+#include "src/path.h"
+#include "src/log.h"
 
 #define NTESTS 5
 #define MAXDSTS 1000

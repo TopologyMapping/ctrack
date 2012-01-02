@@ -22,7 +22,7 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf(" -s FILE -S SECS [-t]\n");
+printf(" -s FILE -S SECS -p PATH [-C PATH] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -32,13 +32,15 @@ printf("\t-m SECS\t\tminimum probing period in a path (seconds).\n");
 printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
+printf("\t-p PATH\t\tlocal path to paris-traceroute executable.\n");
+printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:s:S:t";
+	char *optstring = "d:i:l:m:M:s:S:p:C:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -51,6 +53,8 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
 	opts->skip_tracking = 0;
+	opts->paristr_path = NULL;
+	opts->newpath_post = NULL;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		switch(opt) {
@@ -80,6 +84,15 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'S':
 			opts->nn4_prediction_horizon = atof(optarg);
 			break;
+		case 'p':
+			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			opts->paristr_path = strdup(optarg);
+			if(!opts->paristr_path) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'C':
+			opts->newpath_post = strdup(optarg);
+			if(!opts->newpath_post) logea(__FILE__, __LINE__, NULL);
+			break;
 		case 't':
 			opts->skip_tracking = 1;
 			break;
@@ -94,7 +107,8 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->min_probe_period == 0 ||
 			opts->max_probe_period == 0 ||
 			opts->nn4_fn == NULL ||
-			opts->nn4_prediction_horizon == 0) goto out_destroy;
+			opts->nn4_prediction_horizon == 0 ||
+			opts->paristr_path == NULL) goto out_destroy;
 
 	return opts;
 
@@ -108,6 +122,8 @@ struct opts * opts_parse(int argc, char **argv)
 
 void opts_destroy(struct opts *opts)
 {
+	if(opts->newpath_post) free(opts->newpath_post);
+	if(opts->paristr_path) free(opts->paristr_path);
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);
 	if(opts->iface) free(opts->iface);

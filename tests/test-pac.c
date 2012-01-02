@@ -4,9 +4,9 @@
 #include <time.h>
 #include <math.h>
 
-#include "../timespec.h"
-#include "../prevcalc.h"
-#include "../log.h"
+#include "src/timespec.h"
+#include "src/prevcalc.h"
+#include "src/log.h"
 
 void test1(void);
 
