@@ -56,7 +56,7 @@ void test1(void)
 		prevcalc_update(pac, tstamp, test[1]);
 		for(int j = 0; j < 3; j++) {
 			double prev = prevcalc_prevalence(pac, j);
-			if(prev != (double)(test[j+2])/10.0) {
+			if(fabs(prev - (double)(test[j+2])/10.0) > 1e-6) {
 				printf("%s:%d:%s: fail\n", __FILE__,
 						__LINE__, __func__);
 			}
