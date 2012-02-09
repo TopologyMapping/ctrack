@@ -11,21 +11,27 @@ AC_PROG_LN_S
 # fi
 # AC_DEFINE([PARIS_TRACEROUTE_EXEC], PARISEXEC, [paris-traceroute executable])
 
-AC_CHECK_LIB([pthread], [pthread_create])
-AC_CHECK_LIB([pthread], [pthread_mutex_init])
-AC_CHECK_LIB([pcap], [pcap_loop])
-AC_CHECK_LIB([rt], [clock_gettime])
-AC_CHECK_LIB([net], [libnet_init])
-AC_CHECK_LIB([curl], [curl_easy_perform])
-AC_CHECK_LIB([m], [exp])
-AC_CHECK_LIB([nlopt], [nlopt_create])
+AC_CHECK_LIB([pthread], [pthread_create], [], [exit 1;])
+AC_CHECK_LIB([pthread], [pthread_mutex_init], [], [exit 1;])
+AC_CHECK_LIB([pcap], [pcap_loop], [], [exit 1;])
+AC_CHECK_LIB([rt], [clock_gettime], [], [exit 1;])
+AC_CHECK_LIB([net], [libnet_init], [], [exit 1;])
+AC_CHECK_LIB([curl], [curl_easy_perform], [], [exit 1;])
+AC_CHECK_LIB([m], [exp], [], [exit 1;])
 
-AC_CHECK_HEADERS([stdlib.h stddef.h stdio.h string.h unistd.h inttypes.h])
-AC_CHECK_HEADERS([math.h time.h pthread.h assert.h limits.h fcntl.h])
-AC_CHECK_HEADERS([arpa/inet.h])
-AC_CHECK_HEADERS([sys/resource.h])
-AC_CHECK_HEADERS([libnet.h])
-AC_CHECK_HEADERS([nlopt.h])
+AC_CHECK_LIB([nlopt], [nlopt_create], [
+		ctrack_LDADD="-Bstatic -lnlopt -Bdynamic"
+		AC_SUBST(ctrack_LDADD) 
+	], [exit 1;], [-lm])
+
+
+AC_CHECK_HEADERS([stdlib.h stddef.h stdio.h string.h unistd.h], [], [exit 1;])
+AC_CHECK_HEADERS([math.h time.h pthread.h limits.h fcntl.h], [], [exit 1;])
+AC_CHECK_HEADERS([assert.h inttypes.h], [], [exit 1;])
+AC_CHECK_HEADERS([arpa/inet.h], [], [exit 1;])
+AC_CHECK_HEADERS([sys/resource.h], [], [exit 1;])
+AC_CHECK_HEADERS([libnet.h], [], [exit 1;])
+AC_CHECK_HEADERS([nlopt.h], [], [exit 1;])
 
 AC_CHECK_FUNCS([strchr strdup strerror])
 AC_CHECK_FUNCS([clock_gettime])
