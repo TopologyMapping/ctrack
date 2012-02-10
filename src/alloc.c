@@ -68,6 +68,7 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 		alloc->dumpfd = cyc_init_periodic(pfx,
 				opts->output_rates_period);
 		alloc->dump_period = opts->output_rates_period;
+		free(pfx);
 	}
 
 	return alloc;

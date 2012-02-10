@@ -99,6 +99,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 			dt->probefd = cyc_init_periodic(pfx, 300);
 			if(!dt->probefd) logea(__FILE__, __LINE__, NULL);
 		}
+		free(pfx);
 	}
 
 	pthread_mutexattr_t mattr;
