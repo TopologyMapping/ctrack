@@ -95,11 +95,9 @@ int sender_send_icmp(struct sender *sender, uint32_t dst, uint8_t ttl, /* {{{ */
 	
 	out:
 	loge(LOG_FATAL, __FILE__, __LINE__);
-	log_lock();
 	logd(LOG_DEBUG, "%s ", __func__);
 	logip(LOG_DEBUG, dst);
 	logd(LOG_DEBUG, " %d %d error: %s\n", ttl, checksum, libnet_geterror(ln));
-	log_unlock();
 	libnet_clear_packet(ln);
 	sender->icmptag = 0;
 	sender->iptag = 0;

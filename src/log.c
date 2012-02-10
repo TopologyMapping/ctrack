@@ -15,7 +15,6 @@ extern int errno;
  * static variables
  ****************************************************************************/
 static unsigned log_verbosity = 0;
-static pthread_mutex_t log_mutex;
 static struct cyclic *cyc = NULL;
 
 static void log_exit(const char *file, int line);
@@ -28,7 +27,6 @@ void log_init(unsigned verbosity, const char *path,
 {
 	if(cyc) return;
 	log_verbosity = verbosity;
-	if(pthread_mutex_init(&log_mutex, NULL)) return;
 	cyc = cyc_init_filesize(path, nbackups, maxsize);
 	if(!cyc) log_exit(__FILE__, __LINE__);
 }
@@ -37,7 +35,6 @@ void log_destroy(void)
 {
 	if(!cyc) return;
 	log_verbosity = 0;
-	pthread_mutex_destroy(&log_mutex);
 	cyc_destroy(cyc);
 	cyc = NULL;
 }
@@ -96,16 +93,6 @@ void logip(unsigned verbosity, uint32_t ip)
 int log_true(unsigned verbosity)
 {
 	return verbosity <= log_verbosity;
-}
-
-void log_lock(void)
-{
-	pthread_mutex_lock(&log_mutex);
-}
-
-void log_unlock(void)
-{
-	pthread_mutex_unlock(&log_mutex);
 }
 
 static void log_exit(const char *file, int line)

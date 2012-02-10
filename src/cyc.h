@@ -20,4 +20,9 @@ int cyc_vprintf(struct cyclic *cyc, const char *fmt, va_list ap);
 
 void cyc_flush(struct cyclic *cyc);
 
+/* these prevent the current file from changing. this is not
+ * protected by any mutexes. */
+void cyc_lock_file(struct cyclic *cyc);
+void cyc_unlock_file(struct cyclic *cyc);
+
 #endif

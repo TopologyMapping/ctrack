@@ -33,7 +33,4 @@ void logip(unsigned verbosity, uint32_t ip);
 /* returns 1 if verbosity would result in messages being printed. */
 int log_true(unsigned verbosity);
 
-void log_lock(void);
-void log_unlock(void);
-
 #endif

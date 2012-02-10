@@ -201,12 +201,8 @@ void packet_logd(unsigned verbosity, const struct packet *pkt) /* {{{ */
 		break;
 	}
 
-	log_lock();
-	logd(verbosity, "PACKET %lu.%09lu\n", pkt->tstamp.tv_sec,
-			pkt->tstamp.tv_nsec);
-	logd(verbosity, "%s", ip);
-	logd(verbosity, "%s", proto);
-	log_unlock();
+	logd(verbosity, "PACKET %lu.%09lu\n%s%s", pkt->tstamp.tv_sec,
+			pkt->tstamp.tv_nsec, ip, proto);
 } /* }}} */
 
 /*****************************************************************************
