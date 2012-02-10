@@ -1,6 +1,8 @@
 AC_INIT([ctrack], [1.0], [cunha@dcc.ufmg.br])
 AM_INIT_AUTOMAKE([foreign -Wall -Werror])
 
+AC_GNU_SOURCE
+
 AC_PROG_CC
 AC_PROG_CC_STDC
 AC_PROG_INSTALL
@@ -33,9 +35,9 @@ AC_CHECK_HEADERS([sys/resource.h], [], [exit 1;])
 AC_CHECK_HEADERS([libnet.h], [], [exit 1;])
 AC_CHECK_HEADERS([nlopt.h], [], [exit 1;])
 
-AC_CHECK_FUNCS([strchr strdup strerror])
-AC_CHECK_FUNCS([clock_gettime])
-AC_CHECK_FUNCS([memset])
+AC_CHECK_FUNCS([strchr strdup strerror], [], [exit 1;])
+AC_CHECK_FUNCS([clock_gettime gmtime_r], [], [exit 1;])
+AC_CHECK_FUNCS([memset], [], [exit 1;])
 
 AC_FUNC_MALLOC
 
