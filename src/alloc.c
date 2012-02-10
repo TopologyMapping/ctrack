@@ -1,6 +1,9 @@
 #include <stdlib.h>
+#include <stdio.h>
 #include <math.h>
 #include <assert.h>
+#include <string.h>
+#include <arpa/inet.h>
 
 #include <nlopt.h>
 
@@ -10,6 +13,7 @@
 #include "opts.h"
 #include "log.h"
 #include "map.h"
+#include "cyc.h"
 
 /*****************************************************************************
  * static declarations
@@ -19,6 +23,9 @@ struct alloc {
 	double max_rate;
 	struct featcalc *fc;
 	struct nn4 *nn4;
+	struct cyclic *dumpfd;
+	time_t last_dump;
+	unsigned dump_period;
 
 	/* temporary storage during optimization: */
 	double *pred;
@@ -32,6 +39,8 @@ static double opt_expected_missed_changes(unsigned n, const double *x,
 static double opt_probing_budget_constraint(unsigned n, const double *x,
 		double *grad, void *valloc);
 
+static void alloc_dump_rates(struct alloc *alloc, struct timespec tstamp,
+		int ndsts, const uint32_t *dsts, const double *rates);
 
 /*****************************************************************************
  * public implementations
@@ -49,6 +58,18 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 	if(!alloc->nn4) goto out_featcalc;
 	alloc->pred = NULL;
 
+	alloc->dumpfd = NULL;
+	alloc->last_dump = 0;
+	alloc->dump_period = 0;
+	if(opts->output_pfx && opts->output_rates_period) {
+		char *pfx = malloc(strlen(opts->output_pfx) + 10);
+		if(!pfx) logea(__FILE__, __LINE__, NULL);
+		sprintf(pfx, "%srates", opts->output_pfx);
+		alloc->dumpfd = cyc_init_periodic(pfx,
+				opts->output_rates_period);
+		alloc->dump_period = opts->output_rates_period;
+	}
+
 	return alloc;
 
 	out_featcalc:
@@ -62,6 +83,7 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 
 void alloc_destroy(struct alloc *a) /* {{{ */
 {
+	if(a->dumpfd) cyc_destroy(a->dumpfd);
 	nn4_destroy(a->nn4);
 	featcalc_destroy(a->fc);
 	assert(a->pred == NULL);
@@ -97,6 +119,9 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 
 	free(a->pred);
 	a->pred = NULL;
+
+	alloc_dump_rates(a, tstamp, map_count(dst2path), *dsts, *rates);
+
 	return;
 
 	out:
@@ -208,4 +233,24 @@ static double opt_probing_budget_constraint(unsigned n, /* {{{ */
 		F += x[i];
 	}
 	return F;
+} /* }}} */
+
+static void alloc_dump_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
+		int ndsts, const uint32_t *dsts, const double *rates)
+{
+	if(!a->dumpfd) return;
+	double now = timespec_todouble(tstamp);
+	if(now - a->last_dump < a->dump_period) return;
+	cyc_printf(a->dumpfd, "probing rates at %.2f\n", now);
+	cyc_lock_file(a->dumpfd);
+	for(int i = 0; i < ndsts; i++) {
+		char addr[INET_ADDRSTRLEN];
+		if(!inet_ntop(AF_INET, &dsts[i], addr, INET_ADDRSTRLEN)) {
+			loge(LOG_WARN, __FILE__, __LINE__);
+			continue;
+		}
+		cyc_printf(a->dumpfd, "%s %.8f\n", addr, rates[i]);
+	}
+	cyc_unlock_file(a->dumpfd);
+	a->last_dump = (time_t)now;
 } /* }}} */

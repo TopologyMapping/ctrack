@@ -22,7 +22,8 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf("-s FILE -S SECS -p PATH\n       [-C PATH] [-t]\n");
+printf("-s FILE -S SECS -p PATH\n");
+printf("       [-C PATH] [-o PREFIX [-P] [-R PERIOD]] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -34,13 +35,16 @@ printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
+printf("\t-o PREFIX\tprefix for output file names.\n");
+printf("\t-P\t\tdump results for each probe sent.\n");
+printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:s:S:p:C:t";
+	char *optstring = "d:i:l:m:M:s:S:p:C:o:PR:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -52,9 +56,12 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->max_probe_period = 0;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
-	opts->skip_tracking = 0;
 	opts->paristr_path = NULL;
 	opts->newpath_post = NULL;
+	opts->output_pfx = NULL;
+	opts->output_probes = 0;
+	opts->output_rates_period = 0;
+	opts->skip_tracking = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		switch(opt) {
@@ -93,6 +100,17 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->newpath_post = strdup(optarg);
 			if(!opts->newpath_post) logea(__FILE__, __LINE__, NULL);
 			break;
+		case 'o':
+			opts->output_pfx = strdup(optarg);
+			if(!opts->output_pfx) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'P':
+			opts->output_probes = 1;
+			break;
+		case 'R':
+			opts->output_rates_period = atoi(optarg);
+			if(opts->output_rates_period <= 0) goto out_eval;
+			break;
 		case 't':
 			opts->skip_tracking = 1;
 			break;
@@ -115,6 +133,7 @@ struct opts * opts_parse(int argc, char **argv)
 	out_eval:
 	loge(LOG_FATAL, __FILE__, __LINE__);
 	logd(LOG_FATAL, "invalid value for parameter -%c\n", opt);
+	fprintf(stderr, "invalid value for parameter -%c\n", opt);
 	out_destroy:
 	opts_destroy(opts);
 	return NULL;
@@ -122,6 +141,7 @@ struct opts * opts_parse(int argc, char **argv)
 
 void opts_destroy(struct opts *opts)
 {
+	if(opts->output_pfx) free(opts->output_pfx);
 	if(opts->newpath_post) free(opts->newpath_post);
 	if(opts->paristr_path) free(opts->paristr_path);
 	if(opts->nn4_fn) free(opts->nn4_fn);

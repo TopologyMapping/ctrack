@@ -46,6 +46,9 @@ void test1(void) /* {{{ */
 	opts->min_probe_period = 500.0;
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
+	opts->paristr_path = NULL;
+	opts->newpath_post = NULL;
+	opts->output_pfx = NULL;
 
 	struct timespec now;
 	timespec_fromdouble(FEATCALC_HISTORY*2, &now);
@@ -137,6 +140,9 @@ void test2(void)
 	opts->min_probe_period = 500.0;
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
+	opts->paristr_path = NULL;
+	opts->newpath_post = NULL;
+	opts->output_pfx = NULL;
 	struct featcalc *a = featcalc_create(opts, now);
 	opts_destroy(opts);
 

@@ -1,5 +1,6 @@
 #define _GNU_SOURCE 1
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <assert.h>
 #include <arpa/inet.h>
@@ -12,10 +13,12 @@
 #include "timespec.h"
 #include "alloc.h"
 #include "curlpost.h"
+#include "cyc.h"
 
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
+
 static void * dtrack_thread(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
@@ -82,6 +85,20 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	if(opts->newpath_post) {
 		dt->newpath_post = strdup(opts->newpath_post);
 		if(!dt->newpath_post) logea(__FILE__, __LINE__, NULL);
+	}
+	dt->pathfd = NULL;
+	dt->probefd = NULL;
+	if(opts->output_pfx) {
+		char *pfx = malloc(strlen(opts->output_pfx) + 10);
+		if(!pfx) logea(__FILE__, __LINE__, NULL);
+		sprintf(pfx, "%spaths", opts->output_pfx);
+		dt->pathfd = cyc_init_periodic(pfx, 300);
+		if(!dt->pathfd) logea(__FILE__, __LINE__, NULL);
+		if(opts->output_probes) {
+			sprintf(pfx, "%sprobes", opts->output_pfx);
+			dt->probefd = cyc_init_periodic(pfx, 300);
+			if(!dt->probefd) logea(__FILE__, __LINE__, NULL);
+		}
 	}
 
 	pthread_mutexattr_t mattr;
@@ -159,6 +176,8 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 		loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
 
+	if(dt->probefd) cyc_destroy(dt->probefd);
+	if(dt->pathfd) cyc_destroy(dt->pathfd);
 	if(dt->newpath_post) free(dt->newpath_post);
 	seq_destroy(dt->seq);
 	prober_destroy(dt->prober);
@@ -365,7 +384,7 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
 	uint32_t *dst;
-	if(pavl_count(dt->retrace_curr) >= DTRACK_MAX_PARISTR) return;
+	if(pavl_count(dt->retrace_curr) >= DTRACK_MAX_PARISTR_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	dst = dlist_pop_left(dt->retrace_fifo);
 	pavl_assert_insert(dt->retrace_curr, dst);
@@ -433,6 +452,7 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
 	char *pstr = path_tostr(newpath);
 	logd(LOG_INFO, "new path: %s\n", pstr);
 	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
+	if(dt->pathfd) cyc_printf(dt->pathfd, "%s\n", pstr);
 	free(pstr);
 } /* }}} */
 
@@ -441,12 +461,15 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 		uint32_t answer, const char *status)
 {
 	char dstaddr[INET_ADDRSTRLEN], answeraddr[INET_ADDRSTRLEN];
+	char line[4096];
 	uint32_t dst = path_dst(p);
 	if(!inet_ntop(AF_INET, &dst, dstaddr, INET_ADDRSTRLEN)) goto out;
 	if(!inet_ntop(AF_INET, &answer, answeraddr, INET_ADDRSTRLEN)) goto out;
-	logd(LOG_INFO, "%s: time=%.2f dst=%s ttl=%d flowid=%d answer=%s\n",
+	snprintf(line, 4096, "%s: time=%.2f dst=%s ttl=%d flowid=%d resp=%s",
 			status, timespec_todouble(dt->tstamp),
 			dstaddr, (int)ttl, (int)flowid, answeraddr);
+	logd(LOG_INFO, "%s\n", line);
+	if(dt->probefd) cyc_printf(dt->probefd, "%s\n", line);
 	return;
 
 	out:

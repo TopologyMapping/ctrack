@@ -29,6 +29,12 @@ struct opts {
 	char *paristr_path;
 	/* http path to post new paths (-C) */
 	char *newpath_post;
+	/* prefix for output file names (-o); paths, probes, and rates */
+	char *output_pfx;
+	/* whether to dump results for each probe (-P) */
+	int output_probes;
+	/* period used to print allocated rates (-R), zero disables */
+	int output_rates_period;
 };
 
 /* prints command line parameter information. */

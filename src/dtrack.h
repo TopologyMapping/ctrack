@@ -12,32 +12,42 @@
 
 #define DTRACK_FLAG_STOP 1
 
-#define DTRACK_MAX_PARISTR 1
+#define DTRACK_MAX_PARISTR_INSTANCES 5
 
 struct dtrack {
+	/* configuration: */
 	uint32_t *dstlist;
 	int dstcnt;
 	double budget;
 	int minperiod;
 	int maxperiod;
-	struct timespec tstamp;
 	uint32_t flags;
 
+	/* state: */
+	struct timespec tstamp;
+	int pending_probes;
+
+	/* remapping queues: */
 	struct pavl_table *retrace_all;
 	struct dlist *retrace_fifo;
 	struct pavl_table *retrace_curr;
-	int pending_probes;
 
+	/* topology data: */
 	struct pavl_map *dst2path;
 	struct pavl_map *iface2info;
 	struct pathdb *pathdb;
 
+	/* helper modules: */
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
 	
+	/* output: */
 	char *newpath_post;
+	struct cyclic *pathfd;
+	struct cyclic *probefd;
 
+	/* threading: */
 	pthread_t thread;
 	pthread_mutex_t mutex;
 };
