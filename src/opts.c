@@ -32,7 +32,7 @@ printf("\t-m SECS\t\tminimum probing period in a path (seconds).\n");
 printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
-printf("\t-p PATH\t\tlocal path to paris-traceroute executable.\n");
+printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
