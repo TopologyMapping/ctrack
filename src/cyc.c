@@ -176,7 +176,7 @@ static int cyc_open_periodic(struct cyclic *cyc) /* {{{ */
 {
 	if(cyc->file) fclose(cyc->file);
 	cyc->file = NULL;
-	cyc->period_start = time(NULL) % cyc->period;
+	cyc->period_start = (time(NULL) / cyc->period) * cyc->period;
 	struct tm tm;
 	if(!gmtime_r(&cyc->period_start, &tm)) return 0;
 	char *fname = malloc(strlen(cyc->prefix) + 80);

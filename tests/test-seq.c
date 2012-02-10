@@ -55,7 +55,7 @@ int main(int argc, char **argv)
 				printf("round %d, ndsts %d, ", i, ndsts);
 				printf("dst %d, ", j);
 				printf("ratio %g, inc %g, ", ratio, inc[j]);
-				printf("count %ld\n", counts[j]);
+				printf("count %ld\n", (long)(counts[j]));
 				exit_status = EXIT_FAILURE;
 			}
 		}
