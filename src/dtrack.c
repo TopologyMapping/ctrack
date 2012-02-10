@@ -224,6 +224,7 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 		}
 	}
 	pthread_mutex_unlock(&dt->mutex);
+	logd(LOG_INFO, "%s exiting\n", __func__);
 
 	pthread_exit(0);
 	out:

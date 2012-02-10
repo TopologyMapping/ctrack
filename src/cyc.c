@@ -72,6 +72,7 @@ struct cyclic * cyc_init_filesize(const char *prefix, /* {{{ */
 	cyc->period = -1;
 	cyc->period_start = -1;
 	cyc->file = NULL;
+	cyc->file_locked = 0;
 	if(pthread_mutex_init(&(cyc->mutex), NULL)) goto out;
 	cyc_open_filesize(cyc);
 	return cyc;
