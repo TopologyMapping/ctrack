@@ -2,26 +2,26 @@ noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features
 
 test_seq_SOURCES = test-seq.c ../src/seq.c ../src/seq.h \
 		   ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
-		   ../src/log.c ../src/log.h
+		   ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h
 
 test_path_SOURCES = test-path.c ../src/path.c ../src/path.h \
 		    ../src/timespec.c ../src/timespec.h \
 		    ../src/dlist.c ../src/dlist.h \
 		    ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
-		    ../src/log.c ../src/log.h
+		    ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h
 
 test_pathdb_SOURCES = test-pathdb.c ../src/path.c ../src/path.h \
 		      ../src/timespec.c ../src/timespec.h \
 		      ../src/dlist.c ../src/dlist.h \
 		      ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
-		      ../src/log.c ../src/log.h
+		      ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h
 
 test_pac_SOURCES = test-pac.c ../src/prevcalc.c ../src/prevcalc.h \
 		   ../src/sw.c ../src/sw.h \
 		   ../src/timespec.c ../src/timespec.h \
 		   ../src/dlist.c ../src/dlist.h \
 		   ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
-		   ../src/log.c ../src/log.h
+		   ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h
 
 test_features_SOURCES = test-features.c ../src/featcalc.c ../src/featcalc.h \
 			../src/timespec.c ../src/timespec.h \
@@ -31,6 +31,7 @@ test_features_SOURCES = test-features.c ../src/featcalc.c ../src/featcalc.h \
 			../src/path.c ../src/path.h \
 			../src/prevcalc.c ../src/prevcalc.h \
 			../src/log.c ../src/log.h \
+			../src/cyc.c ../src/cyc.h \
 			../src/opts.c ../src/opts.h
 
 clean-local:
