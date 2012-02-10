@@ -1,8 +1,9 @@
+#define _GNU_SOURCE 1
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
-#include <pthread.h>
 #include <arpa/inet.h>
+#include <pthread.h>
 
 #include "log.h"
 #include "path.h"
