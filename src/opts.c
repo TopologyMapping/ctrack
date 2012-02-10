@@ -22,7 +22,7 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf(" -s FILE -S SECS -p PATH [-C PATH] [-t]\n");
+printf("-s FILE -S SECS -p PATH\n       [-C PATH] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
