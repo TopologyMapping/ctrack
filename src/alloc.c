@@ -121,6 +121,14 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 	free(a->pred);
 	a->pred = NULL;
 
+	double sum = 0;
+	for(int i = 0; i < map_count(dst2path); i++) sum += (*rates)[i];
+	for(int i = 0; i < map_count(dst2path); i++) (*rates)[i] /= sum;
+	if(fabs(1 - sum) > 1e-6) {
+		logd(LOG_INFO, "%s:%d: probing rates sum less than 1.0\n",
+				__FILE__, __LINE__);
+	}
+
 	alloc_dump_rates(a, tstamp, map_count(dst2path), *dsts, *rates);
 
 	return;
