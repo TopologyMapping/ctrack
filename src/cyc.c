@@ -40,7 +40,7 @@ struct cyclic * cyc_init_periodic(const char *prefix, unsigned period) /* {{{ */
 	if(period == 0) return NULL;
 	cyc = (struct cyclic *)malloc(sizeof(struct cyclic));
 	if(!cyc) return NULL;
-	cyc->type = CYC_FILESIZE;
+	cyc->type = CYC_PERIODIC;
 	cyc->prefix = strdup(prefix);
 	cyc->nbackups = -1;
 	cyc->maxsize = -1;
@@ -165,6 +165,7 @@ static int cyc_check_open_file(struct cyclic *cyc) /* {{{ */
 			break;
 		}
 		default: {
+			logd(LOG_WARN, "%s:%d: BUG\n", __FILE__, __LINE__);
 			return 0;
 			break;
 		}
