@@ -165,7 +165,6 @@ static int cyc_check_open_file(struct cyclic *cyc) /* {{{ */
 			break;
 		}
 		default: {
-			logd(LOG_WARN, "%s:%d: BUG\n", __FILE__, __LINE__);
 			return 0;
 			break;
 		}
