@@ -95,6 +95,7 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 		struct pavl_map *dst2path, 
 		uint32_t **dsts, double **rates)
 {
+	logd(LOG_DEBUG, "entering %s: reallocating probing rates\n", __func__);
 	*dsts = malloc(map_count(dst2path)*sizeof(uint32_t));
 	if(!*dsts) logea(__FILE__, __LINE__, NULL);
 
@@ -107,12 +108,15 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 	int i;
 	for(p = map_t_first(&trav, dst2path, NULL), i = 0; p;
 			p = map_t_next(&trav, NULL), i++) {
-		logd(LOG_DEBUG, "%d %d %p\n", i, map_count(dst2path), p);
 		double age, prev;
 		int nc, ni;
 		featcalc_features(a->fc, tstamp, p, &age, &prev, &nc, &ni);
 		(*dsts)[i] = path_dst(p);
 		a->pred[i] = nn4_predict(a->nn4, age, prev, nc, ni);
+		logd(LOG_DEBUG, "%d %d ", i, map_count(dst2path), p);
+		logip(LOG_DEBUG, p->dst);
+		logd(LOG_DEBUG, " %g %g %d %d %g\n", age, prev, nc, ni,
+				a->pred[i]);
 	}
 
 	*rates = alloc_optimize(a, dst2path);
