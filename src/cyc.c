@@ -49,7 +49,6 @@ struct cyclic * cyc_init_periodic(const char *prefix, unsigned period) /* {{{ */
 	cyc->file = NULL;
 	cyc->file_locked = 0;
 	if(pthread_mutex_init(&(cyc->mutex), NULL)) goto out;
-	cyc_open_periodic(cyc);
 	return cyc;
 
 	out:
@@ -153,7 +152,7 @@ static int cyc_check_open_file(struct cyclic *cyc) /* {{{ */
 	switch(cyc->type) {
 		case CYC_PERIODIC: {
 			unsigned now = time(NULL);
-			if(now - cyc->period_start > cyc->period) {
+			if(!cyc->file || now-cyc->period_start > cyc->period) {
 				return cyc_open_periodic(cyc);
 			}
 			break;
