@@ -159,12 +159,12 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	unlink(aux);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-	data->prober->refcnt--;
-	free(vdata);
 	buf = malloc(256);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 	sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	data->prober->trace_cb(buf, data->prober->cb_data);
+	data->prober->refcnt--;
+	free(vdata);
 	pthread_exit((void *)0);
 } /* }}} */
