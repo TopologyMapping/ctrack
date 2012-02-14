@@ -130,6 +130,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 
 	off_t size = lseek(fd, 0, SEEK_END);
 	if(size == -1) goto out_fdclose;
+	if(size == 0) goto out_fdclose; /* paristr crash */
 	if(-1 == lseek(fd, 0, SEEK_SET)) goto out_fdclose;
 
 	buf = malloc(size+1);
