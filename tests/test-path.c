@@ -6,6 +6,7 @@
 
 #include "src/path.h"
 #include "src/log.h"
+#include "src/pavl.h"
 
 #define NTESTS 5
 #define MAXDSTS 1000
@@ -20,6 +21,7 @@ void test2(void);
 void test3(void);
 void test4(void);
 void test5(void);
+void test6(void);
 
 int main(int argc, char **argv)
 {
@@ -32,6 +34,7 @@ int main(int argc, char **argv)
 	test3();
 	test4();
 	test5();
+	test6();
 
 	log_destroy();
 	exit(EXIT_SUCCESS);
@@ -337,4 +340,27 @@ void test5(void) /* {{{ */
 	path_destroy(p3);
 	path_destroy(p4);
 	path_destroy(p5);
+} /* }}} */
+
+void test6(void) /* {{{ */
+{
+	char *rstr;
+	printf("##### test-path 6 #####\n");
+
+	char *pstr1 = "1.1.1.1 11.11.11.11 1 255.255.255.255:0:0.00,0.00,0.00,0.00:|255.255.255.255:0:0.00,0.00,0.00,0.00:0|255.255.255.255:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.1 11.11.11.11 1";
+	struct path *p1 = path_create_str(pstr1);
+
+	rstr = path_tostr(p1);
+	if(!strcmp(rstr, pstr2)) {
+		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+	}
+	free(rstr);
+
+	struct pavl_table *ifaces = path_interfaces(p1);
+	if(!(pavl_count(ifaces) == 1)) {
+		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+	}
+	
+	path_destroy(p1);
 } /* }}} */

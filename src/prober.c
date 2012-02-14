@@ -110,6 +110,7 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 
 static void * prober_trace_thread(void *vdata) /* {{{ */
 {
+	char *buf;
 	struct trace_data *data = (struct trace_data *)vdata;
 	char *format = "%s -a exhaustive -n -p icmp %s > run.%s.out";
 	char aux[128];
@@ -131,7 +132,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	if(size == -1) goto out_fdclose;
 	if(-1 == lseek(fd, 0, SEEK_SET)) goto out_fdclose;
 
-	char *buf = malloc(size+1);
+	buf = malloc(size+1);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	buf[size] = '\0';
 	if(size == read(fd, buf, size)) {
@@ -142,6 +143,12 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	}
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
+	close(fd);
+	sprintf(aux, "run.%s.out", addr);
+	unlink(aux);
+	data->prober->refcnt--;
+	free(vdata);
+	pthread_exit((void *)0);
 
 	out_fdclose:
 	loge(LOG_FATAL, __FILE__, __LINE__);
@@ -154,5 +161,10 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	data->prober->refcnt--;
 	free(vdata);
-	pthread_exit((void *)0);
+	buf = malloc(256);
+	if(!buf) logea(__FILE__, __LINE__, NULL);
+	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
+	sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
+	data->prober->trace_cb(buf, data->prober->cb_data);
+	pthread_exit((void *)1);
 } /* }}} */
