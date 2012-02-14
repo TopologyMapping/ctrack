@@ -96,7 +96,6 @@ int cyc_printf(struct cyclic *cyc, const char *fmt, ...) /* {{{ */
 	va_list ap;
 	va_start(ap, fmt);
 	pthread_mutex_lock(&cyc->mutex);
-	if(!cyc->file) return 0;
 	if(!cyc_check_open_file(cyc)) {
 		pthread_mutex_unlock(&cyc->mutex);
 		return 0;
@@ -113,7 +112,6 @@ int cyc_vprintf(struct cyclic *cyc, const char *fmt, va_list ap) /* {{{ */
 {
 	char line[CYCLIC_LINEBUF];
 	pthread_mutex_lock(&cyc->mutex);
-	if(!cyc->file) return 0;
 	if(!cyc_check_open_file(cyc)) {
 		pthread_mutex_unlock(&cyc->mutex);
 		return 0;
