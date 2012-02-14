@@ -113,9 +113,8 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 		featcalc_features(a->fc, tstamp, p, &age, &prev, &nc, &ni);
 		(*dsts)[i] = path_dst(p);
 		a->pred[i] = nn4_predict(a->nn4, age, prev, nc, ni);
-		logd(LOG_DEBUG, "%d %d ", i, map_count(dst2path), p);
-		logip(LOG_DEBUG, p->dst);
-		logd(LOG_DEBUG, " %g %g %d %d %g\n", age, prev, nc, ni,
+		logd(LOG_DEBUG, "%d %d %g %g %d %d %g\n", i,
+				map_count(dst2path), age, prev, nc, ni,
 				a->pred[i]);
 	}
 
