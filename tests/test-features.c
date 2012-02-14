@@ -58,28 +58,28 @@ void test1(void) /* {{{ */
 	double prev, age;
 	int nchanges, ninstances;
 	featcalc_update(a, now, p1);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 0.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 0.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(nchanges != 1) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(ninstances != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*2 + 1.0, &now);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 1.0/FEATCALC_HISTORY) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 1.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(nchanges != 1) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(ninstances != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*3, &now);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 1.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != FEATCALC_HISTORY) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(nchanges != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(ninstances != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*3+1, &now);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 1.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != FEATCALC_HISTORY+1)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
@@ -87,7 +87,7 @@ void test1(void) /* {{{ */
 	if(ninstances != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*4, &now);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 1.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != FEATCALC_HISTORY*2)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
@@ -96,14 +96,14 @@ void test1(void) /* {{{ */
 
 	timespec_fromdouble(FEATCALC_HISTORY*4, &now);
 	featcalc_update(a, now, p2);
-	featcalc_features(a, now, p2, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p2, &age, &prev, &nchanges, &ninstances);
 	if(prev != 0.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 0.0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(nchanges != 1) printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(ninstances != 0) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*5-1, &now);
-	featcalc_features(a, now, p2, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p2, &age, &prev, &nchanges, &ninstances);
 	if(prev != (FEATCALC_HISTORY-1)/(double)FEATCALC_HISTORY)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != FEATCALC_HISTORY-1)
@@ -160,7 +160,7 @@ void test2(void)
 
 	double prev, age;
 	int nchanges, ninstances;
-	featcalc_features(a, now, p3, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p3, &age, &prev, &nchanges, &ninstances);
 	if(prev != 1.0/FEATCALC_HISTORY)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 0.0)
@@ -169,7 +169,7 @@ void test2(void)
 	if(ninstances != 1) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	featcalc_update(a, now, p1);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 2.0/FEATCALC_HISTORY)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 0.0)
@@ -178,7 +178,7 @@ void test2(void)
 	if(ninstances != 2) printf("%s:%d: fail\n", __FILE__, __LINE__);
 
 	timespec_fromdouble(FEATCALC_HISTORY*2+6, &now);
-	featcalc_features(a, now, p1, &prev, &age, &nchanges, &ninstances);
+	featcalc_features(a, now, p1, &age, &prev, &nchanges, &ninstances);
 	if(prev != 3.0/FEATCALC_HISTORY)
 		printf("%s:%d: fail\n", __FILE__, __LINE__);
 	if(age != 1.0)

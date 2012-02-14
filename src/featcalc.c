@@ -66,7 +66,7 @@ void featcalc_destroy(struct featcalc *fc) /* {{{ */
 
 void featcalc_features(struct featcalc *f, struct timespec now, /* {{{ */
 		const struct path *p,
-		double *prev, double *age, int *nchanges, int *ninstances)
+		double *age, double *prev, int *nchanges, int *ninstances)
 {
 	uint32_t dst = path_dst(p);
 	struct dstinfo *i = map_find(f->dst2info, &dst, NULL);

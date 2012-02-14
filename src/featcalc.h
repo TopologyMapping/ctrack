@@ -19,7 +19,7 @@ void featcalc_destroy(struct featcalc *alloc);
  * takes [now] into account before returning the feature values. */
 void featcalc_features(struct featcalc *a, struct timespec now,
 		const struct path *p,
-		double *prev, double *age, int *nchanges, int *ninstances);
+		double *age, double *prev, int *nchanges, int *ninstances);
 
 /* call featcalc_update whenever there's a path change */
 void featcalc_update(struct featcalc *a, struct timespec now,
