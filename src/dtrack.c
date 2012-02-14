@@ -454,7 +454,11 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
 	char *pstr = path_tostr(newpath);
 	logd(LOG_INFO, "new path: %s\n", pstr);
 	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
-	if(dt->pathfd) cyc_printf(dt->pathfd, "%s\n", pstr);
+	if(dt->pathfd) {
+		if(!cyc_printf(dt->pathfd, "%s\n", pstr)) {
+			loge(LOG_DEBUG, __FILE__, __LINE__);
+		}
+	}
 	free(pstr);
 } /* }}} */
 
@@ -471,7 +475,11 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 			status, timespec_todouble(dt->tstamp),
 			dstaddr, (int)ttl, (int)flowid, answeraddr);
 	logd(LOG_INFO, "%s\n", line);
-	if(dt->probefd) cyc_printf(dt->probefd, "%s\n", line);
+	if(dt->probefd) {
+		if(!cyc_printf(dt->probefd, "%s\n", line)) {
+			loge(LOG_DEBUG, __FILE__, __LINE__);
+		}
+	}
 	return;
 
 	out:
