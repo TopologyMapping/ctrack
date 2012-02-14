@@ -166,5 +166,5 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 	sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	data->prober->trace_cb(buf, data->prober->cb_data);
-	pthread_exit((void *)1);
+	pthread_exit((void *)0);
 } /* }}} */

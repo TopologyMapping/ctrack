@@ -349,10 +349,23 @@ void test6(void) /* {{{ */
 
 	char *pstr1 = "1.1.1.1 11.11.11.11 1 255.255.255.255:0:0.00,0.00,0.00,0.00:|255.255.255.255:0:0.00,0.00,0.00,0.00:0|255.255.255.255:0:0.00,0.00,0.00,0.00:";
 	char *pstr2 = "1.1.1.1 11.11.11.11 1";
+	char *pstr3 = "0.0.0.0 11.11.11.11 1";
+
+	char buf[256];
+	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
+	sprintf(buf, "0.0.0.0 11.11.11.11 0 %s|%s|%s", star, star, star);
+
 	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(buf);
 
 	rstr = path_tostr(p1);
 	if(!strcmp(rstr, pstr2)) {
+		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+	}
+	free(rstr);
+
+	rstr = path_tostr(p2);
+	if(!strcmp(rstr, pstr3)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	}
 	free(rstr);
@@ -361,6 +374,12 @@ void test6(void) /* {{{ */
 	if(!(pavl_count(ifaces) == 1)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	}
+
+	ifaces = path_interfaces(p2);
+	if(!(pavl_count(ifaces) == 1)) {
+		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+	}
 	
 	path_destroy(p1);
+	path_destroy(p2);
 } /* }}} */

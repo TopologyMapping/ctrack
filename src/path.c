@@ -150,6 +150,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 
 	out_ifaces:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
+	logd(LOG_DEBUG, "path could not be parsed. line [%s]\n", buf);
 	pavl_destroy(p->ifaces, NULL);
 	free(p);
 	return NULL;

@@ -314,8 +314,8 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 	struct path *oldpath;
 	uint32_t dst, *dstptr;
 
+	if(!newpath) logea(__FILE__, __LINE__, "new line could not be parsed.");
 	free(buf);
-	if(!newpath) return;
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
