@@ -84,7 +84,11 @@ double nn4_predict(struct nn4 *nn4, double age, double prev, /* {{{ */
 		int nchanges, int ninstances)
 {
 	double pos[4] = { age, prev, nchanges, ninstances };
-	return nn4->mvec->data[mvec_idx_feat(nn4->mvec, pos)];
+	int idx = mvec_idx_feat(nn4->mvec, pos);
+	double pred = nn4->mvec->data[idx];
+	/* logd(LOG_EXTRA, "%s: feats %g %g %d %d idx %d pred %g\n",
+		__func__, age, prev, nchanges, ninstances, idx, pred); */
+	return pred;
 } /* }}} */
 
 double nn4_horizon(const struct nn4 *nn4) /* {{{ */
@@ -150,9 +154,9 @@ static int mvec_load_file(struct mvec *mvec, const char *filename) /* {{{ */
 	while(fgets(line, 4096, fd)) {
 		if(line[0] == '#') continue;
 		double accum;
-		int count;
+		long long count;
 		int pos[4];
-		if(6 != sscanf(line, "%lf %d %d %d %d %d\n", &accum, &count,
+		if(6 != sscanf(line, "%lf %lld %d %d %d %d\n", &accum, &count,
 				&pos[0], &pos[1], &pos[2], &pos[3])) {
 			logd(LOG_DEBUG, "%s: parsing error.\n", __func__);
 			logd(LOG_DEBUG, "line: %s\n", line);
@@ -179,8 +183,8 @@ static int mvec_idx_feat(const struct mvec *mvec, const double *feat) /* {{{ */
 	int idx = 0;
 	for(i = 0; i < mvec->ndims; i++) {
 		/* why, god, why is search.h so useless? */
-		for(j = 0; j < mvec->dsizes[i] &&
-				feat[i] > mvec->dparts[i][j]; j++);
+		for(j = 0; j < mvec->dsizes[i]-1 &&
+				feat[i] >= mvec->dparts[i][j+1]; j++);
 		idx += j * mvec->dskip[i];
 	}
 	return idx;

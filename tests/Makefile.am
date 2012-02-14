@@ -1,4 +1,5 @@
-noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features
+noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features \
+		  test-nn4
 
 test_seq_SOURCES = test-seq.c ../src/seq.c ../src/seq.h \
 		   ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
@@ -34,6 +35,10 @@ test_features_SOURCES = test-features.c ../src/featcalc.c ../src/featcalc.h \
 			../src/cyc.c ../src/cyc.h \
 			../src/opts.c ../src/opts.h
 
+test_nn4_SOURCES = test-nn4.c ../src/nn4.c ../src/nn4.h \
+		   ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h \
+		   ../src/opts.c ../src/opts.h
+
 clean-local:
 	-rm -rf test-pac.log.*
 	-rm -rf test-path.log.*
@@ -47,3 +52,4 @@ test:
 	./test-pathdb
 	./test-pac
 	./test-features
+	./test-nn4
