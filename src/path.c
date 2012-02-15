@@ -216,7 +216,8 @@ char * path_tostr(const struct path *p) /* {{{ */
 int path_diff(struct path *p1, struct path *p2, uint32_t flags) /* {{{ */
 {
 	int i1, i2, changes;
-	assert(p1->src == p2->src);
+	/* we allow p1->src to be zero in case paristr crashed: */
+	assert(p1->src == 0 || p2->src == 0 || p1->src == p2->src);
 	assert(p1->dst == p2->dst);
 	changes = 0;
 
