@@ -310,10 +310,11 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
-	struct path *newpath = path_create_str(buf);
+	struct path *newpath;
 	struct path *oldpath;
 	uint32_t dst, *dstptr;
 
+	newpath = path_create_str(buf);
 	if(!newpath) logea(__FILE__, __LINE__, "new line could not be parsed.");
 	free(buf);
 

@@ -11,6 +11,8 @@
 #include "confirm.h"
 #include "prober.h"
 
+#define PROBER_MAX_PARISTR_TRIES 3
+
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -110,61 +112,65 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 
 static void * prober_trace_thread(void *vdata) /* {{{ */
 {
-	char *buf;
 	struct trace_data *data = (struct trace_data *)vdata;
 	char *format = "%s -a exhaustive -n -p icmp %s > run.%s.out";
 	char aux[128];
+	char addr[INET_ADDRSTRLEN];
+	char *buf = NULL;
 
 	logd(LOG_INFO, "%s starting\n", __func__);
-
-	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
-	sprintf(aux, format, data->paristr_path, addr, addr);
-	if(-1 == system(aux)) goto out;
 
-	logd(LOG_INFO, "%s paristr completed\n", __func__);
+	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
+		sprintf(aux, format, data->paristr_path, addr, addr);
+		if(-1 == system(aux)) continue;
 
-	sprintf(aux, "run.%s.out", addr);
-	int fd = open(aux, O_RDONLY);
-	if(fd == -1) goto out_rmfile;
+		logd(LOG_INFO, "%s paristr completed, try %d\n", __func__, i);
 
-	off_t size = lseek(fd, 0, SEEK_END);
-	if(size == -1) goto out_fdclose;
-	if(size == 0) goto out_fdclose; /* paristr crash */
-	if(-1 == lseek(fd, 0, SEEK_SET)) goto out_fdclose;
+		sprintf(aux, "run.%s.out", addr);
+		int fd = open(aux, O_RDONLY);
+		if(fd == -1) goto for_rmfile;
 
-	buf = malloc(size+1);
-	if(!buf) logea(__FILE__, __LINE__, NULL);
-	buf[size] = '\0';
-	if(size == read(fd, buf, size)) {
-		data->prober->trace_cb(buf, data->prober->cb_data);
-	} else {
-		loge(LOG_FATAL, __FILE__, __LINE__);
+		off_t size = lseek(fd, 0, SEEK_END);
+		if(size == -1) goto for_fdclose;
+		if(size == 0) goto for_fdclose; /* paristr crash */
+		if(-1 == lseek(fd, 0, SEEK_SET)) goto for_fdclose;
+
+		buf = malloc(size+1);
+		if(!buf) logea(__FILE__, __LINE__, NULL);
+		buf[size] = '\0';
+		if(size != read(fd, buf, size)) goto for_freebuf;
+
+		close(fd);
+		sprintf(aux, "run.%s.out", addr);
+		unlink(aux);
+		break;
+
+		for_freebuf:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
 		free(buf);
+		buf = NULL;
+		for_fdclose:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+		close(fd);
+		for_rmfile:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+		sprintf(aux, "run.%s.out", addr);
+		unlink(aux);
 	}
 
-	logd(LOG_INFO, "%s finishing\n", __func__);
-	close(fd);
-	sprintf(aux, "run.%s.out", addr);
-	unlink(aux);
-	data->prober->refcnt--;
-	free(vdata);
-	pthread_exit((void *)0);
-
-	out_fdclose:
-	loge(LOG_FATAL, __FILE__, __LINE__);
-	close(fd);
-	out_rmfile:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	sprintf(aux, "run.%s.out", addr);
-	unlink(aux);
 	out:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	buf = malloc(256);
-	if(!buf) logea(__FILE__, __LINE__, NULL);
-	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
-	sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	if(!buf) {
+		logd(LOG_DEBUG, "%s: couldn't get paristr output.\n", __func__);
+		buf = malloc(256);
+		if(!buf) logea(__FILE__, __LINE__, NULL);
+		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
+		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
+	}
 	data->prober->trace_cb(buf, data->prober->cb_data);
+
+	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
 	free(vdata);
 	pthread_exit((void *)0);
