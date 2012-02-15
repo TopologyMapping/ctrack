@@ -350,6 +350,7 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 	}
 
 	dtrack_retrace_next(dt);
+	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 } /* }}} */
