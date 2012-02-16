@@ -45,6 +45,7 @@ clean-local:
 	-rm -rf test-pathdb.log.*
 	-rm -rf test-seq.log.*
 	-rm -rf test-features.log.*
+	-rm -rf test-nn4.log.*
 
 test:
 	./test-seq
