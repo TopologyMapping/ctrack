@@ -22,6 +22,7 @@ static void featcalc_dst2info_free(void *vdst, void *vinfo, void *data);
 
 struct dstinfo {
 	uint32_t dst;
+	int alias;
 	struct timespec tstamp;
 	struct prevcalc *pac;
 	struct sw *changes;
@@ -73,6 +74,7 @@ void featcalc_features(struct featcalc *f, struct timespec now, /* {{{ */
 	if(!i) logea(__FILE__, __LINE__, "bug: no features for untracked dst");
 
 	struct sw_entry *swe = sw_get_index(i->changes, -1);
+	assert(i->alias == path_alias(p));
 	assert(((struct change *)(swe->data))->alias == path_alias(p));
 	struct change *change = change_create(0, path_alias(p));
 	sw_push_right(i->changes, now, change);
@@ -108,11 +110,14 @@ void featcalc_update(struct featcalc *fc, struct timespec now, /* {{{ */
 	uint32_t dst = path_dst(p);
 	struct dstinfo *i = map_find(fc->dst2info, &dst, NULL);
 	if(!i) logea(__FILE__, __LINE__, "bug: updating untracked dst");
-	struct change *change = change_create(1, path_alias(p));
-	if(!change) logea(__FILE__, __LINE__, "change_create failed");
 
+	if(i->alias == path_alias(p)) return;
+
+	i->alias = path_alias(p);
 	i->tstamp = now;
 	prevcalc_update(i->pac, now, path_alias(p));
+	struct change *change = change_create(1, path_alias(p));
+	if(!change) logea(__FILE__, __LINE__, "change_create failed");
 	sw_push_right(i->changes, now, change);
 } /* }}} */
 
@@ -134,6 +139,7 @@ static struct dstinfo * dstinfo_create(uint32_t dst, /* {{{ */
 	struct dstinfo *info = malloc(sizeof(struct dstinfo));
 	if(!info) logea(__FILE__, __LINE__, NULL);
 	info->dst = dst;
+	info->alias = -1; /* force initialization */
 	info->tstamp = tstamp;
 	info->pac = prevcalc_create(size);
 	info->changes = sw_create(size, change_destroy_sw,
