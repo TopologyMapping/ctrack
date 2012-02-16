@@ -108,13 +108,15 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 	int i;
 	for(p = map_t_first(&trav, dst2path, NULL), i = 0; p;
 			p = map_t_next(&trav, NULL), i++) {
+		char addr[INET_ADDRSTRLEN];
 		double age, prev;
 		int nc, ni;
 		featcalc_features(a->fc, tstamp, p, &age, &prev, &nc, &ni);
 		(*dsts)[i] = path_dst(p);
 		a->pred[i] = nn4_predict(a->nn4, age, prev, nc, ni);
-		logd(LOG_DEBUG, "%d %d %g %g %d %d %g\n", i,
-				map_count(dst2path), age, prev, nc, ni,
+		inet_ntop(AF_INET, (*dsts)+i, addr, INET_ADDRSTRLEN);
+		logd(LOG_EXTRA, "%d %d %s %g %g %d %d %g\n", i,
+				map_count(dst2path), addr, age, prev, nc, ni,
 				a->pred[i]);
 	}
 
