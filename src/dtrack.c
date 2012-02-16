@@ -321,6 +321,7 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
+	dtrack_store_path(dt, newpath);
 	dst = path_dst(newpath);
 	assert(pavl_find(dt->retrace_curr, &dst));
 	dstptr = pavl_assert_delete(dt->retrace_curr, &dst);
@@ -336,7 +337,6 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 		path_destroy(oldpath);
 	}
 	pathdb_alias(dt->pathdb, newpath);
-	dtrack_store_path(dt, newpath);
 
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
