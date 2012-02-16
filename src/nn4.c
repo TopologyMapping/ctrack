@@ -151,6 +151,9 @@ static int mvec_load_file(struct mvec *mvec, const char *filename) /* {{{ */
 	FILE *fd = fopen(filename, "r");
 	if(!fd) goto out;
 
+	double global_accum = 0;
+	long long global_count = 0;
+
 	while(fgets(line, 4096, fd)) {
 		if(line[0] == '#') continue;
 		double accum;
@@ -163,10 +166,23 @@ static int mvec_load_file(struct mvec *mvec, const char *filename) /* {{{ */
 			goto out_fd;
 		}
 		int idx = mvec_idx_pos(mvec, pos);
-		mvec->data[idx] = (count) ? accum/count : 0.0;
+		mvec->data[idx] = count ? accum/count : 0.0;
+		if(count > 10 && accum > 0) {
+			global_accum += accum;
+			global_count += count;
+		}
 	}
 
 	fclose(fd);
+
+	/* some positions in mvec have no data. we compute an average over
+	 * all observations: */
+	for(int i = 0; i < mvec->length; i++) {
+		if(mvec->data[i] == 0) {
+			mvec->data[i] = global_accum/global_count;
+		}
+	}
+
 	return 0;
 
 	out_fd:
