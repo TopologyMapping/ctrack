@@ -48,9 +48,17 @@ clean-local:
 	-rm -rf test-nn4.log.*
 
 test:
-	./test-seq
 	./test-path
 	./test-pathdb
 	./test-pac
 	./test-features
 	./test-nn4
+	./test-seq
+
+test-valgrind:
+	valgrind --leak-check=full --show-reachable=yes ./test-path
+	valgrind --leak-check=full --show-reachable=yes ./test-pathdb
+	valgrind --leak-check=full --show-reachable=yes ./test-pac
+	valgrind --leak-check=full --show-reachable=yes ./test-features
+	valgrind --leak-check=full --show-reachable=yes ./test-nn4
+	valgrind --leak-check=full --show-reachable=yes ./test-seq
