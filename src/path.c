@@ -428,6 +428,9 @@ static void path_check_reachability(struct path *p) /* {{{ */
 		pathhop_dst_first(last, p->dst);
 	} else {
 		p->flags |= PATH_FLAG_NO_REACHABILITY;
+		/* not scheduling probes where we dont't measure them: */
+		if(p->length >= 30) return;
+		/* otherwise check for incrase in path length: */
 		struct iface *dstif = iface_create(p->dst, p->length);
 		struct iface *oldif = pavl_insert(p->ifaces, dstif);
 		if(oldif) iface_destroy(dstif);
