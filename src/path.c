@@ -318,7 +318,7 @@ static void path_diff_join(const struct path *p1, /* {{{ */
 			}
 		}
 	}
-	assert(!(flags && PATH_DIFF_FLAG_IGNORE_BALANCERS) ||
+	assert(!(flags & PATH_DIFF_FLAG_IGNORE_BALANCERS) ||
 			p1->flags & PATH_FLAG_NO_REACHABILITY ||
 			p2->flags & PATH_FLAG_NO_REACHABILITY);
 	*oj = p1->length;

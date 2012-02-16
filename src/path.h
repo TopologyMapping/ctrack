@@ -5,9 +5,9 @@
 
 #define PATH_FLAG_NO_REACHABILITY (1<<0)
 
-#define PATH_DIFF_FLAG_FIX_STARS (1<<0)
-#define PATH_DIFF_FLAG_FILL_MISSING (1<<1)
-#define PATH_DIFF_FLAG_IGNORE_BALANCERS (1<<2)
+#define PATH_DIFF_FLAG_FIX_STARS (1<<1)
+#define PATH_DIFF_FLAG_FILL_MISSING (1<<2)
+#define PATH_DIFF_FLAG_IGNORE_BALANCERS (1<<3)
 
 struct path;
 struct pathhop;
