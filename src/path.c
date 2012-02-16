@@ -68,6 +68,7 @@ static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
 static int pathhop_eq(const struct pathhop *h1, 
 		const struct pathhop *h2, uint32_t flags);
 static int pathhop_star(const struct pathhop *h);
+static void pathhop_dst_first(struct pathhop *h, uint32_t dst);
 
 static struct iface * iface_create(uint32_t dst, uint8_t ttl);
 static struct iface *iface_create_str(const char *buf,
@@ -317,8 +318,9 @@ static void path_diff_join(const struct path *p1, /* {{{ */
 			}
 		}
 	}
-	assert(p1->flags & PATH_FLAG_NO_REACHABILITY ||
-			p2->flags * PATH_FLAG_NO_REACHABILITY);
+	assert(!(flags && PATH_DIFF_FLAG_IGNORE_BALANCERS) ||
+			p1->flags & PATH_FLAG_NO_REACHABILITY ||
+			p2->flags & PATH_FLAG_NO_REACHABILITY);
 	*oj = p1->length;
 	*nj = p2->length;
 } /* }}} */
@@ -420,6 +422,10 @@ static void path_check_reachability(struct path *p) /* {{{ */
 	struct pathhop *last = (p->length > 0) ? p->hops[p->length-1] : NULL;
 	if(last && pathhop_contains_ip(last, p->dst)) {
 		p->flags &= ~PATH_FLAG_NO_REACHABILITY;
+		/* asymmetric load balancers may put extra IPs on the last hop
+		 * in a path. this is to ensure we can path_diff_join two
+		 * different paths with reachability.  */
+		pathhop_dst_first(last, p->dst);
 	} else {
 		p->flags |= PATH_FLAG_NO_REACHABILITY;
 		struct iface *dstif = iface_create(p->dst, p->length);
@@ -580,6 +586,22 @@ static int pathhop_star(const struct pathhop *h) /* {{{ */
 	return 1;
 } /* }}} */
 
+static void pathhop_dst_first(struct pathhop *h, uint32_t dst) /* {{{ */
+{
+	assert(pathhop_contains_ip(h, dst));
+	int di = 0;
+	/* why, god, why is search.h so useless? */
+	for(; di < h->nifaces && h->ifaces[di]->ip != dst; di++);
+	assert(di < h->nifaces);
+
+	struct iface *tmp = h->ifaces[0];
+	h->ifaces[0] = h->ifaces[di];
+	h->ifaces[di] = tmp;
+
+	qsort(h->ifaces+1, h->nifaces-1, sizeof(struct iface *),
+			iface_cmp_ip_qsort);
+} /* }}} */
+
 /*****************************************************************************
  * iface implementations
  ****************************************************************************/
@@ -679,9 +701,7 @@ static int iface_cmp_ip_qsort(const void *v1, const void *v2) /* {{{ */
 {
 	struct iface *i1 = *(struct iface **)v1;
 	struct iface *i2 = *(struct iface **)v2;
-	if(i1->ip < i2->ip) return -1;
-	if(i1->ip > i2->ip) return +1;
-	return 0;
+	return (i1->ip > i2->ip) - (i1->ip < i2->ip);
 } /* }}} */
 
 void iface_logd(unsigned verbosity, const struct iface *iface) /* {{{ */

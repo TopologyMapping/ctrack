@@ -22,6 +22,7 @@ void test3(void);
 void test4(void);
 void test5(void);
 void test6(void);
+void test7(void);
 
 int main(int argc, char **argv)
 {
@@ -35,6 +36,7 @@ int main(int argc, char **argv)
 	test4();
 	test5();
 	test6();
+	test7();
 
 	log_destroy();
 	exit(EXIT_SUCCESS);
@@ -380,6 +382,25 @@ void test6(void) /* {{{ */
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	}
 	
+	path_destroy(p1);
+	path_destroy(p2);
+} /* }}} */
+
+void test7(void) /* {{{ */
+{
+	printf("##### test-path 7 #####\n");
+	char *p1str = "1.1.1.1 11.11.11.11 1 2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:;11.11.11.11:1:0.00,0.00,0.00,0.00:";
+	char *p2str = "1.1.1.1 11.11.11.11 1 2.2.2.2:0:0.00,0.00,0.00,0.00:|4.4.4.4:0:0.00,0.00,0.00,0.00:;11.11.11.11:1:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(p1str);
+	struct path *p2 = path_create_str(p2str);
+
+	int r = path_diff(p1, p2, 0);
+	if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+	r = path_diff(p1, p2, PATH_DIFF_FLAG_IGNORE_BALANCERS);
+	if(r != 0) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
 	path_destroy(p1);
 	path_destroy(p2);
 } /* }}} */
