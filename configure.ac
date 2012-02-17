@@ -18,7 +18,7 @@ AC_CHECK_LIB([pthread], [pthread_mutex_init], [], [exit 1;])
 AC_CHECK_LIB([pcap], [pcap_loop], [], [exit 1;])
 AC_CHECK_LIB([rt], [clock_gettime], [], [exit 1;])
 AC_CHECK_LIB([net], [libnet_init], [], [exit 1;])
-AC_CHECK_LIB([curl], [curl_easy_perform], [], [exit 1;])
+AC_CHECK_LIB([curl], [curl_easy_perform], [], [echo "disabling libcurl";])
 AC_CHECK_LIB([m], [exp], [], [exit 1;])
 
 AC_CHECK_LIB([nlopt], [nlopt_create], [
