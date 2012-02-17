@@ -1,10 +1,12 @@
 #include <config.h>
 #include <stdlib.h>
 #include <string.h>
-#include <curl/curl.h>
 
-#include "curlpost.h"
 #include "log.h"
+#include "curlpost.h"
+
+#ifdef HAVE_LIBCURL
+#include <curl/curl.h>
 
 static size_t curlcb(void *buf, size_t size, size_t nmemb, void *data)
 {
@@ -23,7 +25,6 @@ int curl_post(const char *url, const char *data)
 	CURL* handle = NULL;
 	struct curl_slist *hdrs = NULL;
 
-#ifdef HAVE_LIBCURL
 	logd(LOG_EXTRA, "initializing curl handle\n");
 	handle = curl_easy_init();
 	if(handle == NULL) goto out;
@@ -63,8 +64,14 @@ int curl_post(const char *url, const char *data)
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	return -1;
-#else
+}
+#endif
+
+#ifndef HAVE_LIBCURL
+int curl_post(const char *url, const char *data)
+{
 	logd(LOG_INFO, "%s: libcurl is disabled.\n", __func__);
 	return 0;
-#endif
 }
+#endif
+

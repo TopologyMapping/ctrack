@@ -18,7 +18,6 @@ AC_CHECK_LIB([pthread], [pthread_mutex_init], [], [exit 1;])
 AC_CHECK_LIB([pcap], [pcap_loop], [], [exit 1;])
 AC_CHECK_LIB([rt], [clock_gettime], [], [exit 1;])
 AC_CHECK_LIB([net], [libnet_init], [], [exit 1;])
-AC_CHECK_LIB([curl], [curl_easy_perform], [], [echo "disabling libcurl";])
 AC_CHECK_LIB([m], [exp], [], [exit 1;])
 
 AC_CHECK_LIB([nlopt], [nlopt_create], [
@@ -26,6 +25,17 @@ AC_CHECK_LIB([nlopt], [nlopt_create], [
 		AC_SUBST(ctrack_LDADD) 
 	], [exit 1;], [-lm])
 
+AC_ARG_ENABLE(libcurl,
+	[  --enable-libcurl    enable libcurl pushing of path changes],
+	[case "${enableval}" in
+	yes)
+		AC_CHECK_LIB([curl], [curl_easy_perform], [], [exit 1;])
+		libcurl=true ;;
+	no)
+		libcurl=false ;;
+	*)
+		AC_MSG_ERROR(bad value ${enableval} for --enable-libcurl) ;;
+	esac], [libcurl=false])
 
 AC_CHECK_HEADERS([stdlib.h stddef.h stdio.h string.h unistd.h], [], [exit 1;])
 AC_CHECK_HEADERS([math.h time.h pthread.h limits.h fcntl.h], [], [exit 1;])
