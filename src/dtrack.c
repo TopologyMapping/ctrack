@@ -1,4 +1,6 @@
 #define _GNU_SOURCE 1
+/* _GNU_SOURCE needed for reentrant mutexes. */
+
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -109,6 +111,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	}
 	pthread_mutex_init(&dt->mutex, &mattr);
 	pthread_mutexattr_destroy(&mattr);
+
+	timespec_fromdouble(0.0, &dt->realloc_tstamp);
+	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
 
 	{
 		int i;
@@ -313,6 +318,7 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 	struct path *newpath;
 	struct path *oldpath;
 	uint32_t dst, *dstptr;
+	struct timespec ts;
 
 	newpath = path_create_str(buf);
 	if(!newpath) logea(__FILE__, __LINE__, "new line could not be parsed.");
@@ -340,14 +346,19 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
-	if(map_count(dt->dst2path) == dt->dstcnt) {
-		uint32_t *dsts = NULL;
-		double *rates = NULL;
-		alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
-				&dsts, &rates);
-		seq_update(dt->seq, dsts, rates, dt->dstcnt);
-		free(dsts);
-		free(rates);
+	timespec_sub(dt->tstamp, dt->realloc_tstamp, &ts);
+	if(timespec_cmp(ts, dt->realloc_period) < 0) {
+		/* checking if initial path mapping is complete: */
+		if(map_count(dt->dst2path) == dt->dstcnt) {
+			uint32_t *dsts = NULL;
+			double *rates = NULL;
+			alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
+					&dsts, &rates);
+			seq_update(dt->seq, dsts, rates, dt->dstcnt);
+			dt->realloc_tstamp = dt->tstamp;
+			free(dsts);
+			free(rates);
+		}
 	}
 
 	dtrack_retrace_next(dt);

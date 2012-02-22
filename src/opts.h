@@ -35,6 +35,8 @@ struct opts {
 	int output_probes;
 	/* period used to print allocated rates (-R), zero disables */
 	int output_rates_period;
+	/* period at which to realloc probing rates (-A) */
+	int realloc_period;
 };
 
 /* prints command line parameter information. */

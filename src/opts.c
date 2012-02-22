@@ -23,7 +23,7 @@ void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
-printf("       [-C PATH] [-o PREFIX [-P] [-R PERIOD]] [-t]\n");
+printf("       [-C PATH] [-o PREFIX [-P] [-R PERIOD]] [-A PERIOD] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -38,6 +38,7 @@ printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o PREFIX\tprefix for output file names.\n");
 printf("\t-P\t\tdump results for each probe sent.\n");
 printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
+printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
@@ -61,6 +62,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->output_pfx = NULL;
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
+	opts->realloc_period = 60;
 	opts->skip_tracking = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
@@ -110,6 +112,10 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'R':
 			opts->output_rates_period = atoi(optarg);
 			if(opts->output_rates_period <= 0) goto out_eval;
+			break;
+		case 'A':
+			opts->realloc_period = atoi(optarg);
+			if(opts->realloc_period <= 1) goto out_eval;
 			break;
 		case 't':
 			opts->skip_tracking = 1;

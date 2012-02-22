@@ -25,6 +25,8 @@ struct dtrack {
 
 	/* state: */
 	struct timespec tstamp;
+	struct timespec realloc_tstamp;
+	struct timespec realloc_period;
 	int pending_probes;
 
 	/* remapping queues: */
