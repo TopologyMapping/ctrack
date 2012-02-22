@@ -207,22 +207,34 @@ static void * confirm_thread(void *vconfirm) /* {{{ */
 					&confirm->evlist_mut, &ev->time);
 		}
 
-		while(!dlist_empty(confirm->evlist)) {
-			struct event *ev = dlist_pop_left(confirm->evlist);
-			if(!ev) logea(__FILE__, __LINE__, "list not empty");
-			pthread_mutex_unlock(&confirm->evlist_mut);
-			event_run(confirm, ev);
-			event_destroy(ev);
-			pthread_mutex_lock(&confirm->evlist_mut);
-		}
-		pthread_mutex_unlock(&confirm->evlist_mut);
 
+		/* processing timed-out event first, otherwise an EVENT_ANSWER
+		 * for the timed-out event's query might happen and delete
+		 * it from confirm->events. for reference,
+		 * event_run_answer_testtimeout should check avoid this when
+		 * ev->type == EVENT_TIMEOUT. however, we still need to
+		 * consider the case when ev->type == EVENT_SENDPACKET. */
+		pthread_mutex_unlock(&confirm->evlist_mut);
 		if(code == ETIMEDOUT) {
 			assert(ev);
 			pavl_assert_delete(confirm->events, ev);
 			event_run(confirm, ev);
 			event_destroy(ev);
 		}
+		pthread_mutex_lock(&confirm->evlist_mut);
+
+		while(!dlist_empty(confirm->evlist)) {
+			struct event *evv = dlist_pop_left(confirm->evlist);
+			assert(evv->type == EVENT_QUERY || 
+					evv->type == EVENT_ANSWER);
+			if(!evv) logea(__FILE__, __LINE__, "list empty");
+			pthread_mutex_unlock(&confirm->evlist_mut);
+			event_run(confirm, evv);
+			event_destroy(evv);
+			pthread_mutex_lock(&confirm->evlist_mut);
+		}
+		pthread_mutex_unlock(&confirm->evlist_mut);
+
 	}
 } /* }}} */
 
@@ -445,7 +457,7 @@ static int event_run_answer_testtimeout(const struct confirm_query *query,
 		struct timespec packet)
 {
 	struct timespec timeout, aux;
-	timespec_mult(query->probetime, query->ntries, &aux);
+	timespec_mult(query->probetime, query->ntries-1, &aux);
 	timespec_add(aux, query->timeout, &aux);
 	timespec_add(query->start, aux, &timeout);
 	if(timespec_cmp(packet, timeout) <= 0) return 1;
