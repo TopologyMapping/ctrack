@@ -534,27 +534,32 @@ static char * pathhop_tostr(const struct pathhop *h) /* {{{ */
 	char *buf;
 	int i, bufsz;
 
-	buf = malloc(1024);
+	buf = malloc(4096);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	buf[0] = '\0';
-	bufsz = 1024 - 1;
+	bufsz = 4096 - 1;
 
 	for(i = 0; i < h->nifaces; i++) {
 		char *istr = iface_tostr(h->ifaces[i]);
 		if(!istr) break;
 		strncat(buf, istr, bufsz);
 		bufsz -= strlen(istr);
-		bufsz = (bufsz < 0) ? 0 : bufsz;
+		free(istr);
+		if(bufsz <= 0) goto out_bufsz;
 		strncat(buf, ";", bufsz);
 		bufsz -= 1;
-		bufsz = (bufsz < 0) ? 0 : bufsz;
-		free(istr);
+		if(bufsz <= 0) goto out_bufsz;
 	}
+
 	if(strlen(buf) > 0) {
 		assert(*(strchr(buf, '\0') - 1) == ';');
 		*(strchr(buf, '\0') - 1) = '\0'; /* rm trailing semicolon */
 	}
+	return buf;
 
+	out_bufsz:
+	logd(LOG_WARN, "%s:%d: bufsz == 0.\n", __FILE__, __LINE__);
+	sprintf(buf, "255.255.255.255:0:0.00,0.00,0.00,0.00:");
 	return buf;
 } /* }}} */
 
