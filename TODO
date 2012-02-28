@@ -1,0 +1,3 @@
+- Memory use increases indefinitely as the program runs. The main reason is the
+  path alias database. We should implement a mechanism that keeps only the X
+  last paths.
