@@ -16,6 +16,9 @@ struct pathdb;
 
 struct path * path_create_copy(const struct path *path);
 struct path * path_create_str(const char *buf);
+/* This is just as path_create_str, but returns an empty path to |dst| if there
+ * is an error: */
+struct path * path_create_str_safe(const char *buf, uint32_t dst);
 void path_destroy(struct path *path);
 void path_destroy_void(void *path);
 /* the returned string is owned and should be freed by the caller. */
