@@ -35,7 +35,7 @@ static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack);
-static void dtrack_trace_cb(char *buf, void *vtrack);
+static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack);
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np);
 static void dtrack_store_probe(const struct dtrack *dt,
@@ -312,23 +312,23 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 	pthread_mutex_unlock(&dt->mutex);
 } /* }}} */
 
-static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
+static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	struct path *newpath;
 	struct path *oldpath;
-	uint32_t dst, *dstptr;
+	uint32_t *dstptr;
 	struct timespec ts;
 
-	newpath = path_create_str(buf);
+	newpath = path_create_str_safe(buf, dst);
 	if(!newpath) logea(__FILE__, __LINE__, "new line could not be parsed.");
-	free(buf);
+	if(buf) free(buf);
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
 	dtrack_store_path(dt, newpath);
-	dst = path_dst(newpath);
+	assert(dst == path_dst(newpath));
 	assert(pavl_find(dt->retrace_curr, &dst));
 	dstptr = pavl_assert_delete(dt->retrace_curr, &dst);
 	free(dstptr);
@@ -347,7 +347,7 @@ static void dtrack_trace_cb(char *buf, void *vtrack) /* {{{ */
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
 	timespec_sub(dt->tstamp, dt->realloc_tstamp, &ts);
-	if(timespec_cmp(ts, dt->realloc_period) < 0) {
+	if(timespec_cmp(ts, dt->realloc_period) > 0) {
 		/* checking if initial path mapping is complete: */
 		if(map_count(dt->dst2path) == dt->dstcnt) {
 			uint32_t *dsts = NULL;
