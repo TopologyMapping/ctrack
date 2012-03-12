@@ -8,7 +8,7 @@ struct prober;
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
  * and must be freed by the callback function. */
-typedef void (*prober_trace_cb)(char *path_str, void *user_data);
+typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, void *user_data);
 
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */

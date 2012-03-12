@@ -171,7 +171,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
-	data->prober->trace_cb(buf, data->prober->cb_data);
+	data->prober->trace_cb(buf, data->dst, data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
