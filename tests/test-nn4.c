@@ -20,7 +20,9 @@ static double ages[NTESTS] = { 0, 0, 0, 2*86400 };
 static double prev[NTESTS] = { 0, 0, 0.022, 1.0 };
 static int changes[NTESTS] = { 0, 1, 2, 0 };
 static int instances[NTESTS] = { 0, 0, 0, 0 };
-static double results[NTESTS] = { 0.0, 96988.000000/140065, 1659.000000/15092,
+/* results[0] is the average prediction over the whole input file
+ * dmap.t1.m1000.a6.d2419200.k604800.c200000.w86400.n10.cnt1800.preproc */
+static double results[NTESTS] = { 0.047106, 96988.000000/140065, 1659.000000/15092,
 		50168304.000000/4560556338LL };
 
 void test1(void);
