@@ -58,5 +58,7 @@ void pathdb_destroy(struct pathdb *db);
 /* this function will copy [p] if it is not in the database and set the path's
  * identifier in [p]. */
 void pathdb_alias(struct pathdb *db, struct path *p);
+/* this function will return how many aliases we've seen to a dst. */
+int pathdb_naliases(struct pathdb *db, uint32_t dst);
 
 #endif

@@ -843,6 +843,13 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 	else path_destroy(newp);
 } /* }}} */
 
+int pathdb_naliases(struct pathdb *db, uint32_t dst) /* {{{ */
+{
+	struct dlist *dl = map_find(db->dst2paths, &dst, NULL);
+	if(!dl) return 0;
+	return dl->count;
+} /* }}} */
+
 void pathdb_free_dst2paths(void *dst, void *paths, void *dummy) /* {{{ */
 {
 	free(dst);
