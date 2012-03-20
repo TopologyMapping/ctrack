@@ -850,6 +850,12 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 	}
 } /* }}} */
 
+int pathdb_naliases(struct pathdb *db, uint32_t dst) /* {{{ */
+{
+	struct pathentry *e = pathdb_init_dst(db, dst);
+	return e->maxalias;
+} /* }}} */
+
 int pathdb_cmp_path(void *p1, void *p2, void *dummy) /* {{{ */
 {
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
@@ -890,3 +896,4 @@ void pathdb_entry_destroy(struct pathentry *entry) /* {{{ */
 	dlist_destroy(entry->dl, path_destroy_void);
 	free(entry);
 } /* }}} */
+
