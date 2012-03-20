@@ -343,6 +343,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 		path_destroy(oldpath);
 	}
 	pathdb_alias(dt->pathdb, newpath);
+	logd(LOG_EXTRA, "%s: alias %d of %d\n", __func__, path_alias(newpath),
+			pathdb_naliases(dt->pathdb, path_dst(newpath)));
 
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
