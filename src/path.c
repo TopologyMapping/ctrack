@@ -44,7 +44,12 @@ struct iface {
 	char *flags;
 };
 struct pathdb {
-	struct pavl_map *dst2paths;
+	struct pavl_map *dst2entry;
+};
+struct pathentry {
+	uint32_t dst;
+	int maxalias;
+	struct dlist *dl;
 };
 
 static void path_check_reachability(struct path *p);
@@ -75,7 +80,12 @@ static struct iface *iface_create_str(const char *buf,
 		struct timespec tstamp, int ttl);
 static int iface_cmp_ip_qsort(const void *v1, const void *v2);
 
-void pathdb_free_dst2paths(void *dst, void *paths, void *dummy);
+struct pathentry * pathdb_init_dst(struct pathdb *db, uint32_t dst);
+void pathdb_free_dst2entry(void *dst, void *entry, void *dummy);
+int pathdb_cmp_path(void *p1, void *p2, void *dummy);
+
+struct pathentry *pathdb_entry_create(uint32_t dst);
+void pathdb_entry_destroy(struct pathentry *entry);
 
 /*****************************************************************************
  * public implementations
@@ -157,7 +167,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 	return NULL;
 } /* }}} */
 
-struct path * path_create_str_safe(const char *buf, uint32_t dst)
+struct path * path_create_str_safe(const char *buf, uint32_t dst) /* {{{ */
 {
 	struct path *p = path_create_str(buf);
 	if(p) return p;
@@ -171,7 +181,7 @@ struct path * path_create_str_safe(const char *buf, uint32_t dst)
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	return NULL;
-}
+} /* }}} */
 
 void path_destroy(struct path *p) /* {{{ */
 {
@@ -808,44 +818,75 @@ struct pathdb * pathdb_create(void) /* {{{ */
 {
 	struct pathdb *db = malloc(sizeof(struct pathdb));
 	if(!db) logea(__FILE__, __LINE__, NULL);
-	db->dst2paths = map_create(map_cmp_uint32, NULL, NULL);
-	if(!db->dst2paths) logea(__FILE__, __LINE__, "map_create failed");
+	db->dst2entry = map_create(map_cmp_uint32, NULL, NULL);
+	if(!db->dst2entry) logea(__FILE__, __LINE__, "map_create failed");
 	return db;
 } /* }}} */
 
 void pathdb_destroy(struct pathdb *db) { /* {{{ */
-	map_destroy(db->dst2paths, pathdb_free_dst2paths);
+	map_destroy(db->dst2entry, pathdb_free_dst2entry);
 	free(db);
 } /* }}} */
 
 void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 {
-	struct dlist *dl = map_find(db->dst2paths, &p->dst, NULL);
-	if(!dl) {
-		uint32_t *dst = malloc(sizeof(uint32_t));
-		if(!dst) logea(__FILE__, __LINE__, NULL);
-		*dst = p->dst;
-		dl = dlist_create();
-		if(!dl) logea(__FILE__, __LINE__, "dlist_create failed");
-		map_assert_insert(db->dst2paths, dst, dl);
+	struct path *newp, *oldp;
+	struct pathentry *e = pathdb_init_dst(db, p->dst);
+	newp = path_create_copy(p);
+	oldp = dlist_find_remove(e->dl, newp, pathdb_cmp_path, NULL);	
+	if(oldp) {
+		dlist_push_right(e->dl, oldp);
+		assert(e->dl->count <= PATHDB_MAX_ALIASES_PER_DST);
+		path_destroy(newp);
+		p->alias = oldp->alias;
+	} else {
+		dlist_push_right(e->dl, newp);
+		while(e->dl->count > PATHDB_MAX_ALIASES_PER_DST) {
+			path_destroy(dlist_pop_left(e->dl));
+		}
+		newp->alias = e->maxalias;
+		e->maxalias++;
+		p->alias = newp->alias;
 	}
-
-	struct dnode *node = dl->head;
-	struct path *newp = path_create_copy(p);
-	for(newp->alias = 0; node; node = node->next, newp->alias++) {
-		uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
-				PATH_DIFF_FLAG_FILL_MISSING;
-		if(!path_diff(newp, (struct path *)node->data, flags)) break;
-	}
-	p->alias = newp->alias;
-
-	if(newp->alias == dl->count) dlist_push_right(dl, newp);
-	else path_destroy(newp);
 } /* }}} */
 
-void pathdb_free_dst2paths(void *dst, void *paths, void *dummy) /* {{{ */
+int pathdb_cmp_path(void *p1, void *p2, void *dummy) /* {{{ */
 {
-	free(dst);
-	dlist_destroy(paths, path_destroy_void);
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+				PATH_DIFF_FLAG_FILL_MISSING;
+	return path_diff(p1, p2, flags);
 } /* }}} */
 
+void pathdb_free_dst2entry(void *dst, void *entry, void *dummy) /* {{{ */
+{
+	struct pathentry *e = (struct pathentry *)entry;
+	assert(dst == &(e->dst));
+	pathdb_entry_destroy(e);
+} /* }}} */
+
+struct pathentry * pathdb_init_dst(struct pathdb *db, uint32_t dst) /* {{{ */
+{
+	struct pathentry *e = map_find(db->dst2entry, &dst, NULL);
+	if(!e) {
+		e = pathdb_entry_create(dst);
+		map_assert_insert(db->dst2entry, &(e->dst), e);
+	}
+	return e;
+} /* }}} */
+
+struct pathentry * pathdb_entry_create(uint32_t dst) /* {{{ */
+{
+	struct pathentry *e = malloc(sizeof(struct pathentry));
+	if(!e) logea(__FILE__, __LINE__, NULL);
+	e->dst = dst;
+	e->maxalias = 0;
+	e->dl = dlist_create();
+	if(!e->dl) logea(__FILE__, __LINE__, "dlist_create failed");
+	return e;
+} /* }}} */
+
+void pathdb_entry_destroy(struct pathentry *entry) /* {{{ */
+{
+	dlist_destroy(entry->dl, path_destroy_void);
+	free(entry);
+} /* }}} */

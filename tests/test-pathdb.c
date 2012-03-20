@@ -7,7 +7,10 @@
 #include "src/path.h"
 #include "src/log.h"
 
+#define TEST2_TIMES 50
+
 void test1(void);
+void test2(void);
 
 int main(int argc, char **argv)
 {
@@ -15,6 +18,7 @@ int main(int argc, char **argv)
 	srand48(time(NULL));
 
 	test1();
+	test2();
 
 	log_destroy();
 	exit(EXIT_SUCCESS);
@@ -93,5 +97,32 @@ void test1(void)
 	path_destroy(p3);
 	path_destroy(p4);
 	path_destroy(p5);
+	pathdb_destroy(db);
+}
+
+void test2(void)
+{
+	
+	struct path *paths[PATHDB_MAX_ALIASES_PER_DST*TEST2_TIMES];
+	char *template = "1.1.1.1 11.11.11.11 1 %d.%d.%d.%d:0:0.00,0.00,0.00,0.00:|11.11.11.11:0:0.00,0.00,0.00,0.00:";
+
+	printf("##### test-pathdb 2 #####\n");
+	struct pathdb *db = pathdb_create();
+
+	for(int i = 0; i < PATHDB_MAX_ALIASES_PER_DST*TEST2_TIMES; i++) {
+		char buf[4096];
+		sprintf(buf, template, (i/256/256/256)%256,
+				(i/256/256)%256, (i/256)%256, i%256);
+		paths[i] = path_create_str(buf);
+		pathdb_alias(db, paths[i]);
+		if(path_alias(paths[i]) != i) {
+			printf("%s:%d:%s: fail i=%d\n", __FILE__, __LINE__,
+					__func__, i);
+		}
+	}
+
+	for(int i = 0; i < PATHDB_MAX_ALIASES_PER_DST*TEST2_TIMES; i++) {
+		path_destroy(paths[i]);
+	}
 	pathdb_destroy(db);
 }
