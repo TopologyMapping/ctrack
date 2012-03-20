@@ -18,6 +18,14 @@ struct opts *opts;
 
 void finish(int signal)
 {
+	struct sigaction act;
+	act.sa_handler = SIG_IGN;
+	act.sa_flags = 0;
+	if(sigemptyset(&act.sa_mask)) loge(LOG_DEBUG, __FILE__, __LINE__);
+	if(sigaddset(&act.sa_mask, SIGHUP)) loge(LOG_DEBUG, __FILE__, __LINE__);
+	if(sigaddset(&act.sa_mask, SIGINT)) loge(LOG_DEBUG, __FILE__, __LINE__);
+	if(sigaction(SIGHUP, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
+	if(sigaction(SIGINT, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
 	logd(5, "main: caught signal %d\n", signal);
 	dtrack_destroy(dt);
 	demux_destroy();
