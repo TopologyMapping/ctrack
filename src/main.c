@@ -30,6 +30,11 @@ void finish(int signal)
 	if(sigaction(SIGINT, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
 	 */
 	logd(5, "main: caught signal %d\n", signal);
+	/* FIXME remove this: */
+	log_destroy();
+	exit(EXIT_SUCCESS);	
+	/* up to here */
+
 	dtrack_destroy(dt);
 	demux_destroy();
 	opts_destroy(opts);
