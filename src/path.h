@@ -59,7 +59,7 @@ int iface_random_flowid(const struct iface *iface);
 
 /* this is a per-destination database of paths. it is used to associate a
  * unique identifier with a path. */
-struct pathdb * pathdb_create(void);
+struct pathdb * pathdb_create(int max_aliases);
 void pathdb_destroy(struct pathdb *db);
 /* this function will copy [p] if it is not in the database and set the path's
  * identifier in [p]. */

@@ -814,10 +814,11 @@ int iface_random_flowid(const struct iface *iface) { /* {{{ */
 /*****************************************************************************
  * pathdb implementations
  ****************************************************************************/
-struct pathdb * pathdb_create(void) /* {{{ */
+struct pathdb * pathdb_create(int max_aliases) /* {{{ */
 {
 	struct pathdb *db = malloc(sizeof(struct pathdb));
 	if(!db) logea(__FILE__, __LINE__, NULL);
+	db->max_aliases = max_aliases;
 	db->dst2entry = map_create(map_cmp_uint32, NULL, NULL);
 	if(!db->dst2entry) logea(__FILE__, __LINE__, "map_create failed");
 	return db;
@@ -836,12 +837,12 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 	oldp = dlist_find_remove(e->dl, newp, pathdb_cmp_path, NULL);	
 	if(oldp) {
 		dlist_push_right(e->dl, oldp);
-		assert(e->dl->count <= PATHDB_MAX_ALIASES_PER_DST);
+		assert(e->dl->count <= db->max_aliases);
 		path_destroy(newp);
 		p->alias = oldp->alias;
 	} else {
 		dlist_push_right(e->dl, newp);
-		while(e->dl->count > PATHDB_MAX_ALIASES_PER_DST) {
+		while(e->dl->count > db->max_aliases) {
 			path_destroy(dlist_pop_left(e->dl));
 		}
 		newp->alias = e->maxalias;
