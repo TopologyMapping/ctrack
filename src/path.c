@@ -44,6 +44,7 @@ struct iface {
 	char *flags;
 };
 struct pathdb {
+	int max_aliases;
 	struct pavl_map *dst2entry;
 };
 struct pathentry {
