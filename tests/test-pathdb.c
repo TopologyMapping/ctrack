@@ -40,7 +40,7 @@ void test1(void)
 	struct path *p4 = path_create_str(pstr4);
 	struct path *p5 = path_create_str(pstr5);
 	
-	struct pathdb *db = pathdb_create();
+	struct pathdb *db = pathdb_create(PATHDB_MAX_ALIASES_PER_DST);
 	
 	pathdb_alias(db, p1);
 	if(path_alias(p1) != 0) {
@@ -107,7 +107,7 @@ void test2(void)
 	char *template = "1.1.1.1 11.11.11.11 1 %d.%d.%d.%d:0:0.00,0.00,0.00,0.00:|11.11.11.11:0:0.00,0.00,0.00,0.00:";
 
 	printf("##### test-pathdb 2 #####\n");
-	struct pathdb *db = pathdb_create();
+	struct pathdb *db = pathdb_create(PATHDB_MAX_ALIASES_PER_DST);
 
 	for(int i = 0; i < PATHDB_MAX_ALIASES_PER_DST*TEST2_TIMES; i++) {
 		char buf[4096];
