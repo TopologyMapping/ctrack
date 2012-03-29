@@ -180,7 +180,5 @@ static int change_cmp_alias(const void *vch1, const void *vch2, /* {{{ */
 {
 	struct change *c1 = (struct change *)vch1;
 	struct change *c2 = (struct change *)vch2;
-	if(c1->alias < c2->alias) return -1;
-	if(c1->alias > c2->alias) return +1;
-	return 0;
+	return (c1->alias > c2->alias) - (c1->alias < c2->alias);
 } /* }}} */

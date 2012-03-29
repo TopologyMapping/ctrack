@@ -73,6 +73,16 @@ void sw_push_right(struct sw *sw, struct timespec tstamp, /* {{{ */
 	sw->start_time = tstamp;
 	timespec_sub(sw->start_time, sw->size, &sw->end_time);
 
+	if(sw->cmp && sw->window->count >= 2) {
+		struct sw_entry *e2 = dlist_get_index(sw->window, -2);
+		struct sw_entry *e1 = dlist_get_index(sw->window, -1);
+		if(!(sw->cmp(e1->data, e2->data, sw->fndata))) {
+			dlist_pop_right(sw->window);
+			if(sw->cb) sw->cb(e1->tstamp, e1->data, sw->fndata);
+			sw_entry_destroy(e1);
+		}
+	}
+
 	{
 		struct sw_entry *swe = sw_entry_create(tstamp, data);
 		if(!swe) logea(__FILE__, __LINE__, "sw_entry_create failed");

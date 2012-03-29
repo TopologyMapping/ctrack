@@ -44,6 +44,27 @@ void *dlist_pop_left(struct dlist *dl) /* {{{ */
 	return data;
 } /* }}} */
 
+void *dlist_pop_right(struct dlist *dl) /* {{{ */
+{
+	void *data;
+	struct dnode *node;
+
+	if(dlist_empty(dl)) return NULL;
+
+	node = dl->tail;
+
+	dl->tail = node->prev;
+	if(dl->tail == NULL) dl->head = NULL;
+	if(node->prev) node->prev->next = NULL;
+
+	data = node->data;
+	free(node);
+
+	dl->count--;
+	assert(dl->count >= 0);
+	return data;
+} /* }}} */
+
 void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 {
 	struct dnode *node = malloc(sizeof(struct dnode));
