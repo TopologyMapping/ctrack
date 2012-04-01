@@ -18,8 +18,6 @@ struct opts *opts;
 
 void finish(int signal)
 {
-	/* FIXME TODO commenting this out so we can kill ctrack inside
-	 * valgrind and get memory error reports:
 	struct sigaction act;
 	act.sa_handler = SIG_IGN;
 	act.sa_flags = 0;
@@ -28,13 +26,7 @@ void finish(int signal)
 	if(sigaddset(&act.sa_mask, SIGINT)) loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(sigaction(SIGHUP, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(sigaction(SIGINT, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
-	 */
 	logd(5, "main: caught signal %d\n", signal);
-	/* FIXME remove this: */
-	log_destroy();
-	exit(EXIT_SUCCESS);	
-	/* up to here */
-
 	dtrack_destroy(dt);
 	demux_destroy();
 	opts_destroy(opts);
