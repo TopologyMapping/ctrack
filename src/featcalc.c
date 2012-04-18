@@ -13,8 +13,7 @@
  * static declaration
  ****************************************************************************/
 struct featcalc {
-	double min_rate;
-	double max_rate;
+	int history_size;
 	struct pavl_map *dst2info;
 };
 
@@ -27,7 +26,8 @@ struct dstinfo {
 	struct prevcalc *pac;
 	struct sw *changes;
 };
-static struct dstinfo * dstinfo_create(uint32_t dst, struct timespec tstamp);
+static struct dstinfo * dstinfo_create(int history, uint32_t dst,
+		struct timespec tstamp);
 static void dstinfo_destroy(struct dstinfo *info);
 
 struct change {
@@ -50,12 +50,15 @@ struct featcalc * featcalc_create(const struct opts *opts, /* {{{ */
 	struct featcalc *fc = malloc(sizeof(struct featcalc));
 	if(!fc) logea(__FILE__, __LINE__, NULL);
 
+	fc->history_size = opts->nn4_prediction_horizon;
 	fc->dst2info = map_create(map_cmp_uint32, NULL, NULL);
 	if(!fc->dst2info) logea(__FILE__, __LINE__, "map_create failed");
 	for(int i = 0; i < opts->dstcnt; i++) {
-		struct dstinfo *info = dstinfo_create(opts->dstlist[i], now);
+		struct dstinfo *info = dstinfo_create(fc->history_size,
+				opts->dstlist[i], now);
 		map_assert_insert(fc->dst2info, &info->dst, info);
 	}
+
 	return fc;
 } /* }}} */
 
@@ -132,10 +135,10 @@ static void featcalc_dst2info_free(void *vdst, void *vinfo, /* {{{ */
 /*****************************************************************************
  * static implementations
  ****************************************************************************/
-static struct dstinfo * dstinfo_create(uint32_t dst, /* {{{ */
+static struct dstinfo * dstinfo_create(int history, uint32_t dst, /* {{{ */
 		struct timespec tstamp)
 {
-	struct timespec size = { FEATCALC_HISTORY, 0 };
+	struct timespec size = { history , 0 };
 	struct dstinfo *info = malloc(sizeof(struct dstinfo));
 	if(!info) logea(__FILE__, __LINE__, NULL);
 	info->dst = dst;

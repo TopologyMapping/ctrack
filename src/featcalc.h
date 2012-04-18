@@ -5,8 +5,6 @@
 #include "opts.h"
 #include "path.h"
 
-#define FEATCALC_HISTORY 86400
-
 struct featcalc;
 
 struct featcalc * featcalc_create(const struct opts *opts, struct timespec now);

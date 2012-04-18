@@ -9,12 +9,6 @@
 #define PATH_DIFF_FLAG_FILL_MISSING (1<<2)
 #define PATH_DIFF_FLAG_IGNORE_BALANCERS (1<<3)
 
-/* This constant is mainly to control overall memory utilization by ctrack.
- * Each path takes around 4KB to store. So this limits the storage needs for
- * each path in the database to around 40KB. Note that this gets pretty hefty
- * as the number of destination increases. */
-#define PATHDB_MAX_ALIASES_PER_DST 10
-
 struct path;
 struct pathhop;
 struct iface;

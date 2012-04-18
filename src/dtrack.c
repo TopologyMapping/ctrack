@@ -73,7 +73,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	if(!dt->iface2info) goto out_retrace_curr;
 	dt->dst2path = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->dst2path) goto out_iface2info;
-	dt->pathdb = pathdb_create(PATHDB_MAX_ALIASES_PER_DST);
+	dt->pathdb = pathdb_create(opts->num_path_aliases);
 	if(!dt->pathdb) goto out_dst2path;
 
 	dt->alloc = alloc_create(opts, dt->tstamp);

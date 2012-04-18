@@ -37,6 +37,11 @@ struct opts {
 	int output_rates_period;
 	/* period at which to realloc probing rates (-A) */
 	int realloc_period;
+	/* number of path aliases to store in database (-a) */
+	/* This is mainly to control overall memory utilization by ctrack. Each
+	 * path takes around 4KB to store. Note that this gets pretty hefty as
+	 * the number of destination increases. */
+	int num_path_aliases;
 };
 
 /* prints command line parameter information. */

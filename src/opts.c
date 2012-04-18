@@ -23,7 +23,8 @@ void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
-printf("       [-C PATH] [-o PREFIX [-P] [-R PERIOD]] [-A PERIOD] [-t]\n");
+printf("       [-a INT] [-C PATH] [-o PREFIX [-P] [-R PERIOD]] ");
+printf("[-A PERIOD] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -34,6 +35,7 @@ printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
+printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o PREFIX\tprefix for output file names.\n");
 printf("\t-P\t\tdump results for each probe sent.\n");
@@ -58,6 +60,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
 	opts->paristr_path = NULL;
+	opts->num_path_aliases = 10;
 	opts->newpath_post = NULL;
 	opts->output_pfx = NULL;
 	opts->output_probes = 0;
@@ -97,6 +100,10 @@ struct opts * opts_parse(int argc, char **argv)
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->paristr_path = strdup(optarg);
 			if(!opts->paristr_path) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'a':
+			opts->num_path_aliases = atoi(optarg);
+			if(opts->num_path_aliases <= 0) goto out_eval;
 			break;
 		case 'C':
 			opts->newpath_post = strdup(optarg);
