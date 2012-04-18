@@ -7,6 +7,8 @@
 #include "src/path.h"
 #include "src/log.h"
 
+#define PATHDB_MAX_ALIASES_PER_DST 10
+
 #define TEST2_TIMES 50
 
 void test1(void);

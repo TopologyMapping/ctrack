@@ -10,6 +10,8 @@
 #include "src/opts.h"
 #include "src/log.h"
 
+#define FEATCALC_HISTORY 86400
+
 #define LINELEN 4096
 
 void test1(void);
