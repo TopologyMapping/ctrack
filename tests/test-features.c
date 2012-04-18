@@ -48,6 +48,7 @@ void test1(void) /* {{{ */
 	opts->min_probe_period = 500.0;
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
+	opts->nn4_prediction_horizon = FEATCALC_HISTORY;
 	opts->paristr_path = NULL;
 	opts->newpath_post = NULL;
 	opts->output_pfx = NULL;
@@ -118,7 +119,7 @@ void test1(void) /* {{{ */
 	featcalc_destroy(a);
 } /* }}} */
 
-void test2(void)
+void test2(void) /* {{{ */
 {
 	printf("##### test-features 2 #####\n");
 	char *pstr1 = "1.1.1.1 11.11.11.11 1 2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:|4.4.4.4:0:0.00,0.00,0.00,0.00:|11.11.11.11:0:0.00,0.00,0.00,0.00:|";
@@ -142,6 +143,7 @@ void test2(void)
 	opts->min_probe_period = 500.0;
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
+	opts->nn4_prediction_horizon = FEATCALC_HISTORY;
 	opts->paristr_path = NULL;
 	opts->newpath_post = NULL;
 	opts->output_pfx = NULL;
@@ -192,6 +194,6 @@ void test2(void)
 	path_destroy(p2);
 	path_destroy(p3);
 	featcalc_destroy(a);
-}
+} /* }}} */
 
 
