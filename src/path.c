@@ -12,6 +12,8 @@
 #include "dlist.h"
 #include "path.h"
 
+#define PATH_STR_BUF 65535
+
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -207,10 +209,10 @@ char * path_tostr(const struct path *p) /* {{{ */
 
 	if(p->length > 0) {
 		int i, bufsz;
-		hstr = malloc(4096);
+		hstr = malloc(PATH_STR_BUF);
 		if(!hstr) logea(__FILE__, __LINE__, NULL);
 		hstr[0] = '\0';
-		bufsz = 4096 - 1;
+		bufsz = PATH_STR_BUF - 1;
 		for(i = 0; i < p->length; i++) {
 			char *s = pathhop_tostr(p->hops[i]);
 			strncat(hstr, s, bufsz);
@@ -229,9 +231,9 @@ char * path_tostr(const struct path *p) /* {{{ */
 		*hstr = '\0';
 	}
 
-	buf = malloc(4096);
+	buf = malloc(PATH_STR_BUF);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
-	snprintf(buf, 4096, "%s %s %d %s", src, dst,
+	snprintf(buf, PATH_STR_BUF, "%s %s %d %s", src, dst,
 			(int)p->tstamp.tv_sec, hstr);
 	free(hstr);
 	return buf;
@@ -310,14 +312,6 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	return -1;
-} /* }}} */
-
-static void path_remove_end_stars(struct path *p) /* {{{ */
-{
-	while(p->length > 0 && pathhop_star(p->hops[p->length-1])) {
-		pathhop_destroy(p->hops[p->length-1]);
-		p->length--;	
-	}
 } /* }}} */
 
 uint32_t path_dst(const struct path *p) { return p->dst; }
@@ -484,6 +478,14 @@ static void path_add_ifaces(struct path *p, const struct pathhop *h) /* {{{ */
 	}
 } /* }}} */
 
+static void path_remove_end_stars(struct path *p) /* {{{ */
+{
+	while(p->length > 0 && pathhop_star(p->hops[p->length-1])) {
+		pathhop_destroy(p->hops[p->length-1]);
+		p->length--;	
+	}
+} /* }}} */
+
 /*****************************************************************************
  * pathhop implementations
  ****************************************************************************/
@@ -561,10 +563,10 @@ static char * pathhop_tostr(const struct pathhop *h) /* {{{ */
 	char *buf;
 	int i, bufsz;
 
-	buf = malloc(4096);
+	buf = malloc(PATH_STR_BUF);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	buf[0] = '\0';
-	bufsz = 4096 - 1;
+	bufsz = PATH_STR_BUF - 1;
 
 	for(i = 0; i < h->nifaces; i++) {
 		char *istr = iface_tostr(h->ifaces[i]);

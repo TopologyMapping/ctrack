@@ -321,7 +321,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	struct timespec ts;
 
 	newpath = path_create_str_safe(buf, dst);
-	if(!newpath) logea(__FILE__, __LINE__, "new line could not be parsed.");
+	if(!newpath) goto out;
 	if(buf) free(buf);
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
@@ -366,6 +366,11 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	dtrack_retrace_next(dt);
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
+	return;
+
+	out:
+	logea(__FILE__, __LINE__, "path string could not be parsed.");
+	free(buf);
 	return;
 } /* }}} */
 
