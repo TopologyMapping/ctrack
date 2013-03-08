@@ -35,6 +35,7 @@ printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
+printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o PREFIX\tprefix for output file names.\n");
@@ -47,7 +48,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:s:S:p:C:o:PR:t";
+	char *optstring = "d:i:l:m:M:s:S:p:r:C:o:PR:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -60,6 +61,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
 	opts->paristr_path = NULL;
+	opts->remaprt_path = NULL;
 	opts->num_path_aliases = 10;
 	opts->newpath_post = NULL;
 	opts->output_pfx = NULL;
@@ -100,6 +102,11 @@ struct opts * opts_parse(int argc, char **argv)
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->paristr_path = strdup(optarg);
 			if(!opts->paristr_path) logea(__FILE__, __LINE__, NULL);
+			break;
+		case 'r':
+			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			opts->remaprt_path = strdup(optarg);
+			if(!opts->remaprt_path) logea(__FILE__, __LINE__, NULL);
 			break;
 		case 'a':
 			opts->num_path_aliases = atoi(optarg);

@@ -17,6 +17,11 @@
 #include "curlpost.h"
 #include "cyc.h"
 
+struct qData {
+	uint32_t *dst;
+	int ttl;
+};
+
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -115,6 +120,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
 
+	/* Identifies inital mapping so we call paristr */
+	dt->initMap = 1;
+
 	{
 		int i;
 		struct timespec ten_seconds = {10, 0};
@@ -127,6 +135,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 			nanosleep(&ten_seconds, NULL);
 		}
 	}
+
+	/* End of initial mapping. All calls now go to remaprt */
+	dt->initMap = 0;
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
@@ -327,7 +338,14 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
+	/* Discards wrong remaprt src */
+	if (dt->initMap == 0) {
+		oldpath = map_find(dt->dst2path, &dst, NULL);
+		path_fix_src(newpath, oldpath);
+	}
+
 	dtrack_store_path(dt, newpath);
+
 	assert(dst == path_dst(newpath));
 	assert(pavl_find(dt->retrace_curr, &dst));
 	dstptr = pavl_assert_delete(dt->retrace_curr, &dst);
@@ -345,7 +363,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	pathdb_alias(dt->pathdb, newpath);
 	logd(LOG_EXTRA, "%s: alias %d of %d\n", __func__, path_alias(newpath),
 			pathdb_naliases(dt->pathdb, path_dst(newpath)));
-
+	
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
 	timespec_sub(dt->tstamp, dt->realloc_tstamp, &ts);
@@ -410,7 +428,19 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 	if(dlist_empty(dt->retrace_fifo)) return;
 	dst = dlist_pop_left(dt->retrace_fifo);
 	pavl_assert_insert(dt->retrace_curr, dst);
-	prober_trace(dt->prober, *dst);
+
+	
+	
+	if(dt->initMap == 1) prober_trace(dt->prober, *dst);
+	else {
+		/* Passes old path's hopstr to remaprt */
+		char *hopstr = NULL;
+		struct path *p = map_find(dt->dst2path, dst, NULL);
+		if(!p) logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
+		else hopstr = path_tohopstr(p);
+		prober_remap(dt->prober, *dst, hopstr);
+		free(hopstr);
+	}
 } /* }}} */
 
 static void dtrack_iface_add(struct dtrack *dt, /* {{{ */

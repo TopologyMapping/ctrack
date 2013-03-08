@@ -23,6 +23,7 @@ void path_destroy(struct path *path);
 void path_destroy_void(void *path);
 /* the returned string is owned and should be freed by the caller. */
 char * path_tostr(const struct path *p);
+char * path_tohopstr(const struct path *p);
 /* computes the number of disjoint changes in a path. */
 int path_diff(struct path *p1, struct path *p2, uint32_t diff_flags);
 /* checks whether [p] agrees with [ip] at [ttl] with [flowid]. returns 1 if
@@ -37,6 +38,7 @@ struct pavl_table * path_interfaces(const struct path *p);
 /* [p]'s identifier (computed after calling pathdb_alias on [p]). */
 int path_alias(const struct path *p);
 void path_alias_set(struct path *p, int alias);
+void path_fix_src(struct path *newpath, struct path *oldpath);
 
 struct iface * iface_create_copy(const struct iface *origin);
 void iface_destroy(struct iface *iface);

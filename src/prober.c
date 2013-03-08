@@ -23,16 +23,27 @@ struct prober {
 	struct confirm *confirm;
 	char *paristr_path;
 	int refcnt;
+
+	/* CHANGED */
+	char *remaprt_path;
+	char *iface;
 };
 
 struct trace_data {
 	uint32_t dst;
 	struct prober *prober;
 	char *paristr_path;
+
+	/* CHANGED */
+	char *remaprt_path;
+	char *iface;
+	char *hopstr;
+	int ttl;
 };
 
 static void prober_probe_reply(struct confirm_query *q);
 static void * prober_trace_thread(void *vdata);
+static void * prober_remap_thread(void *vdata);
 
 /*****************************************************************************
  * public implementations
@@ -46,6 +57,10 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->cb_data = cb_data;
 	prober->confirm = confirm_create(opts->iface);
 	prober->paristr_path = strdup(opts->paristr_path);
+
+	prober->remaprt_path = strdup(opts->remaprt_path);
+	prober->iface = strdup(opts->iface);
+
 	if(!prober->paristr_path) logea(__FILE__, __LINE__, NULL);
 	prober->refcnt = 0;
 	return prober;
@@ -77,9 +92,39 @@ void prober_trace(struct prober *p, uint32_t dst) { /* {{{ */
 	vdata->dst = dst;
 	vdata->prober = p;
 	vdata->paristr_path = p->paristr_path;
-
 	pthread_t tracer;
 	if(pthread_create(&tracer, NULL, prober_trace_thread, vdata)) {
+		goto free_vdata;
+	}
+	p->refcnt++;
+
+	if(pthread_detach(tracer)) goto out;
+
+	return;
+
+	free_vdata:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	free(vdata);
+	out:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+} /* }}} */
+
+void prober_remap(struct prober *p, uint32_t dst, 
+		char *hopstr) { /* {{{ */
+	struct trace_data *vdata = malloc(sizeof(struct trace_data));
+	if(!vdata) logea(__FILE__, __LINE__, NULL);
+	vdata->dst = dst;
+	vdata->prober = p;
+	vdata->paristr_path = p->paristr_path;
+
+	/* Remaprt data */
+	vdata->remaprt_path = p->remaprt_path;
+	vdata->iface = p->iface;
+	vdata->hopstr = hopstr;
+
+	pthread_t tracer;
+
+	if(pthread_create(&tracer, NULL, prober_remap_thread, vdata)) {
 		goto free_vdata;
 	}
 	p->refcnt++;
@@ -166,6 +211,84 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 	loge(LOG_FATAL, __FILE__, __LINE__);
 	if(!buf) {
 		logd(LOG_DEBUG, "%s: couldn't get paristr output.\n", __func__);
+		buf = malloc(256);
+		if(!buf) logea(__FILE__, __LINE__, NULL);
+		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
+		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
+	}
+	data->prober->trace_cb(buf, data->dst, data->prober->cb_data);
+
+	logd(LOG_INFO, "%s finishing\n", __func__);
+	data->prober->refcnt--;
+	free(vdata);
+	pthread_exit((void *)0);
+} /* }}} */
+
+static void * prober_remap_thread(void *vdata) /* {{{ */
+{
+	struct trace_data *data = (struct trace_data *)vdata;
+	char *format = "%s -i %s -p '%s' -d %s -t %d > run.%s.out";
+	char aux[5000]; // GIANT number!
+	char addr[INET_ADDRSTRLEN];
+	char *buf = NULL;
+
+	if (data->hopstr == NULL) {
+		logd(LOG_INFO, "%s BUG! Remaprt can't start without hopstr\n", __func__);
+		return NULL;
+	}
+
+	logd(LOG_INFO, "%s starting remaprt\n", __func__);
+
+	/* For TESTING purposes */
+	logd(LOG_INFO, "%s parameters: interface %s hopstr %s\n", __func__, data->iface, data->hopstr);
+
+	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
+
+	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
+		sprintf(aux, format, data->remaprt_path, data->iface, data->hopstr, addr, data->ttl, addr);
+		if(-1 == system(aux)) continue;
+
+		logd(LOG_INFO, "%s remaprt completed, try %d\n", __func__, i);
+
+		sprintf(aux, "run.%s.out", addr);
+		int fd = open(aux, O_RDONLY);
+		if(fd == -1) goto for_rmfile;
+
+		off_t size = lseek(fd, 0, SEEK_END);
+		if(size == -1) goto for_fdclose;
+		if(size == 0) {
+			logd(LOG_INFO, "%s size==0, remaprt crash\n", __func__);
+			goto for_fdclose;
+		}
+		if(-1 == lseek(fd, 0, SEEK_SET)) goto for_fdclose;
+
+		buf = malloc(size+1);
+		if(!buf) logea(__FILE__, __LINE__, NULL);
+		buf[size] = '\0';
+		if(size != read(fd, buf, size)) goto for_freebuf;
+
+		close(fd);
+		sprintf(aux, "run.%s.out", addr);
+		unlink(aux);
+		break;
+
+		for_freebuf:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+		free(buf);
+		buf = NULL;
+		for_fdclose:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+		close(fd);
+		for_rmfile:
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+		sprintf(aux, "run.%s.out", addr);
+		unlink(aux);
+	}
+
+	out:
+	loge(LOG_FATAL, __FILE__, __LINE__);
+	if(!buf) {
+		logd(LOG_DEBUG, "%s: couldn't get remaprt output.\n", __func__);
 		buf = malloc(256);
 		if(!buf) logea(__FILE__, __LINE__, NULL);
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";

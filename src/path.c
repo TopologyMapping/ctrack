@@ -243,6 +243,48 @@ char * path_tostr(const struct path *p) /* {{{ */
 	return NULL;
 } /* }}} */
 
+char * path_tohopstr(const struct path *p) /* {{{ */
+{
+	/* This prints the pathstr without src, dst and timestamp
+	 * so it fits remaprt's input format */
+
+	char *hstr, *buf;
+
+	if(p->length > 0) {
+		int i, bufsz;
+		hstr = malloc(PATH_STR_BUF);
+		if(!hstr) logea(__FILE__, __LINE__, NULL);
+		hstr[0] = '\0';
+		bufsz = PATH_STR_BUF - 1;
+		for(i = 0; i < p->length; i++) {
+			char *s = pathhop_tostr(p->hops[i]);
+			strncat(hstr, s, bufsz);
+			bufsz -= strlen(s);
+			free(s);
+			bufsz = (bufsz < 0) ? 0 : bufsz;
+			strncat(hstr, "|", bufsz);
+			bufsz--;
+			bufsz = (bufsz < 0) ? 0 : bufsz;
+		}
+		assert(*(strchr(hstr, '\0') - 1) == '|');
+		*(strchr(hstr, '\0') - 1) = '\0'; /* remove trailing pipe */
+	} else {
+		hstr = malloc(1);
+		if(!hstr) logea(__FILE__, __LINE__, NULL);
+		*hstr = '\0';
+	}
+
+	buf = malloc(PATH_STR_BUF);
+	if(!buf) logea(__FILE__, __LINE__, NULL);
+	snprintf(buf, PATH_STR_BUF, "%s", hstr);
+	free(hstr);
+	return buf;
+
+	out:
+	loge(LOG_DEBUG, __FILE__, __LINE__);
+	return NULL;
+} /* }}} */
+
 int path_diff(struct path *p1, struct path *p2, uint32_t flags) /* {{{ */
 {
 	int i1, i2, changes;
@@ -320,6 +362,9 @@ struct timespec path_tstamp(const struct path *p) { return p->tstamp; }
 struct pavl_table * path_interfaces(const struct path *p) { return p->ifaces; }
 int path_alias(const struct path *p) { return p->alias; }
 void path_alias_set(struct path *p, int alias) { p->alias = alias; }
+void path_fix_src(struct path *newpath, struct path *oldpath) {
+	newpath->src = oldpath->src;
+}
 
 /*****************************************************************************
  * static implementations
