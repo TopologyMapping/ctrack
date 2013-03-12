@@ -17,8 +17,8 @@
 #include "curlpost.h"
 #include "cyc.h"
 
-struct qData {
-	uint32_t *dst;
+struct remapData {
+	uint32_t dst;
 	int ttl;
 };
 
@@ -29,7 +29,7 @@ struct qData {
 static void * dtrack_thread(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
-static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst);
+static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, int ttl);
 static void dtrack_retrace_next(struct dtrack *dt);
 
 static void dtrack_iface_add(struct dtrack *dt, const struct path *p);
@@ -127,7 +127,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		int i;
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
-			dtrack_retrace_enqueue(dt, dt->dstlist[i]);
+			dtrack_retrace_enqueue(dt, dt->dstlist[i], -1);
 		}
 		while(map_count(dt->dst2path) < dt->dstcnt) {
 			logd(LOG_EXTRA, "%s: init: %d of %d paths traced\n",
@@ -314,7 +314,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 	if(path_check_change(p, ttl-1, flowid, answer_ip)) {
 		/* -1 because arrays start counting from zero, routers at 1 */
 		status = "change";
-		dtrack_retrace_enqueue(dt, dst);
+		dtrack_retrace_enqueue(dt, dst, ttl-1);
 	}
 	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status);
 
@@ -392,19 +392,21 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	return;
 } /* }}} */
 
-static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst) /* {{{ */
+static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, int ttl) /* {{{ */
 {
-	uint32_t *dstptr1, *dstptr2;
+	struct remapData *dstptr1, *dstptr2;
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 	if(pavl_find(dt->retrace_all, &dst)) goto out;
-	dstptr1 = malloc(sizeof(uint32_t));
+	dstptr1 = malloc(sizeof(struct remapData));
 	if(!dstptr1) goto out;
-	dstptr2 = malloc(sizeof(uint32_t));
+	dstptr2 = malloc(sizeof(struct remapData));
 	if(!dstptr2) goto out_ptr1;
-	*dstptr1 = dst;
-	*dstptr2 = dst;
+	dstptr1->dst = dst;
+	dstptr2->dst = dst;
+	dstptr1->ttl = ttl;
+	dstptr2->ttl = ttl;
 	pavl_assert_insert(dt->retrace_all, dstptr1);
 	dlist_push_right(dt->retrace_fifo, dstptr2);
 	dtrack_retrace_next(dt);
@@ -423,22 +425,21 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst) /* {{{ */
 static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
-	uint32_t *dst;
+	struct remapData *dst;
 	if(pavl_count(dt->retrace_curr) >= DTRACK_MAX_PARISTR_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	dst = dlist_pop_left(dt->retrace_fifo);
 	pavl_assert_insert(dt->retrace_curr, dst);
-
 	
-	
-	if(dt->initMap == 1) prober_trace(dt->prober, *dst);
+	if(dst->ttl == -1) prober_trace(dt->prober, dst->dst);
 	else {
 		/* Passes old path's hopstr to remaprt */
 		char *hopstr = NULL;
 		struct path *p = map_find(dt->dst2path, dst, NULL);
 		if(!p) logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
+		
 		else hopstr = path_tohopstr(p);
-		prober_remap(dt->prober, *dst, hopstr);
+		prober_remap(dt->prober, dst->dst, hopstr);
 		free(hopstr);
 	}
 } /* }}} */
