@@ -8,7 +8,7 @@ struct prober;
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
  * and must be freed by the callback function. */
-typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, void *user_data);
+typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, int ttl, void *user_data);
 
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */
@@ -33,5 +33,5 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
 /* this runs paris-traceroute towards [dst]. when paris-traceroute finishes,
  * the [trace_cb] callback will be called. */
 void prober_trace(struct prober *p, uint32_t dst);
-void prober_remap(struct prober *p, uint32_t dst, char *hopstr);
+void prober_remap(struct prober *p, uint32_t dst, int ttl, char *hopstr);
 #endif

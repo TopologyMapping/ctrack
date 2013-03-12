@@ -90,6 +90,7 @@ void prober_trace(struct prober *p, uint32_t dst) { /* {{{ */
 	struct trace_data *vdata = malloc(sizeof(struct trace_data));
 	if(!vdata) logea(__FILE__, __LINE__, NULL);
 	vdata->dst = dst;
+	vdata->ttl = -1;
 	vdata->prober = p;
 	vdata->paristr_path = p->paristr_path;
 	pthread_t tracer;
@@ -109,7 +110,7 @@ void prober_trace(struct prober *p, uint32_t dst) { /* {{{ */
 	loge(LOG_FATAL, __FILE__, __LINE__);
 } /* }}} */
 
-void prober_remap(struct prober *p, uint32_t dst, 
+void prober_remap(struct prober *p, uint32_t dst, int ttl, 
 		char *hopstr) { /* {{{ */
 	struct trace_data *vdata = malloc(sizeof(struct trace_data));
 	if(!vdata) logea(__FILE__, __LINE__, NULL);
@@ -121,6 +122,7 @@ void prober_remap(struct prober *p, uint32_t dst,
 	vdata->remaprt_path = p->remaprt_path;
 	vdata->iface = p->iface;
 	vdata->hopstr = hopstr;
+	vdata->ttl = ttl;
 
 	pthread_t tracer;
 
@@ -216,7 +218,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
-	data->prober->trace_cb(buf, data->dst, data->prober->cb_data);
+	data->prober->trace_cb(buf, data->dst, data->ttl, data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
@@ -240,7 +242,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	logd(LOG_INFO, "%s starting remaprt\n", __func__);
 
 	/* For TESTING purposes */
-	logd(LOG_INFO, "%s parameters: interface %s hopstr %s\n", __func__, data->iface, data->hopstr);
+	logd(LOG_INFO, "%s parameters: interface %s ttl %d hopstr %s\n", __func__, data->iface, data->ttl, data->hopstr);
 
 	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
 
@@ -294,7 +296,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
-	data->prober->trace_cb(buf, data->dst, data->prober->cb_data);
+	data->prober->trace_cb(buf, data->dst, data->ttl, data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;

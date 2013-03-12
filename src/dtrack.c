@@ -40,7 +40,7 @@ static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack);
-static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack);
+static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, void *vtrack);
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np);
 static void dtrack_store_probe(const struct dtrack *dt,
@@ -120,9 +120,6 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
 
-	/* Identifies inital mapping so we call paristr */
-	dt->initMap = 1;
-
 	{
 		int i;
 		struct timespec ten_seconds = {10, 0};
@@ -135,9 +132,6 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 			nanosleep(&ten_seconds, NULL);
 		}
 	}
-
-	/* End of initial mapping. All calls now go to remaprt */
-	dt->initMap = 0;
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
@@ -323,7 +317,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 	pthread_mutex_unlock(&dt->mutex);
 } /* }}} */
 
-static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
+static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, void *vtrack) /* {{{ */
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	struct path *newpath;
@@ -339,7 +333,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, void *vtrack) /* {{{ */
 	pthread_mutex_lock(&dt->mutex);
 
 	/* Discards wrong remaprt src */
-	if (dt->initMap == 0) {
+	if (ttl != -1) {
 		oldpath = map_find(dt->dst2path, &dst, NULL);
 		path_fix_src(newpath, oldpath);
 	}
@@ -439,7 +433,7 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 		if(!p) logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
 		
 		else hopstr = path_tohopstr(p);
-		prober_remap(dt->prober, dst->dst, hopstr);
+		prober_remap(dt->prober, dst->dst, dst->ttl, hopstr);
 		free(hopstr);
 	}
 } /* }}} */
