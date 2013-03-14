@@ -160,21 +160,31 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 static void * prober_trace_thread(void *vdata) /* {{{ */
 {
 	struct trace_data *data = (struct trace_data *)vdata;
-	char *format = "%s -a exhaustive -n -p icmp %s > run.%s.out";
+	char *format = "%s -a exhaustive -n -p icmp %s > run.paristr.%04d%02d%02d%02d%02d%02d.%s.out";
 	char aux[128];
 	char addr[INET_ADDRSTRLEN];
 	char *buf = NULL;
+
+	/* Timestamp stuff */
+	time_t rawtime;
+	struct tm tm;
+	time(&rawtime);
+	if(!gmtime_r(&rawtime, &tm)) return 0;
+
 
 	logd(LOG_INFO, "%s starting\n", __func__);
 	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
 
 	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
-		sprintf(aux, format, data->paristr_path, addr, addr);
+		sprintf(aux, format, data->paristr_path, addr, tm.tm_year + 1900, 
+			tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, addr);
 		if(-1 == system(aux)) continue;
 
 		logd(LOG_INFO, "%s paristr completed, try %d\n", __func__, i);
 
-		sprintf(aux, "run.%s.out", addr);
+		sprintf(aux, "run.paristr.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
 		int fd = open(aux, O_RDONLY);
 		if(fd == -1) goto for_rmfile;
 
@@ -192,8 +202,10 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 		if(size != read(fd, buf, size)) goto for_freebuf;
 
 		close(fd);
-		sprintf(aux, "run.%s.out", addr);
-		unlink(aux);
+		sprintf(aux, "run.paristr.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
+		//unlink(aux);
 		break;
 
 		for_freebuf:
@@ -205,8 +217,10 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 		close(fd);
 		for_rmfile:
 		loge(LOG_DEBUG, __FILE__, __LINE__);
-		sprintf(aux, "run.%s.out", addr);
-		unlink(aux);
+		sprintf(aux, "run.paristr.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
+		//unlink(aux);
 	}
 
 	out:
@@ -229,10 +243,16 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 static void * prober_remap_thread(void *vdata) /* {{{ */
 {
 	struct trace_data *data = (struct trace_data *)vdata;
-	char *format = "%s -i %s -p '%s' -d %s -t %d > run.%s.out";
+	char *format = "%s -i %s -p '%s' -d %s -t %d > run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out";
 	char aux[5000]; // GIANT number!
 	char addr[INET_ADDRSTRLEN];
 	char *buf = NULL;
+
+	/* Timestamp stuff */
+	time_t rawtime;
+	struct tm tm;
+	time(&rawtime);
+	if(!gmtime_r(&rawtime, &tm)) return 0;
 
 	if (data->hopstr == NULL) {
 		logd(LOG_INFO, "%s BUG! Remaprt can't start without hopstr\n", __func__);
@@ -242,17 +262,22 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	logd(LOG_INFO, "%s starting remaprt\n", __func__);
 
 	/* For TESTING purposes */
-	logd(LOG_INFO, "%s parameters: interface %s ttl %d hopstr %s\n", __func__, data->iface, data->ttl, data->hopstr);
+	logd(LOG_INFO, "%s parameters: interface %s ttl %d hopstr %s\n", __func__, data->iface, 
+		data->ttl, data->hopstr);
 
 	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
 
 	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
-		sprintf(aux, format, data->remaprt_path, data->iface, data->hopstr, addr, data->ttl, addr);
+		sprintf(aux, format, data->remaprt_path, data->iface, data->hopstr, addr, data->ttl, 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, addr);
 		if(-1 == system(aux)) continue;
 
 		logd(LOG_INFO, "%s remaprt completed, try %d\n", __func__, i);
 
-		sprintf(aux, "run.%s.out", addr);
+		sprintf(aux, "run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
+
 		int fd = open(aux, O_RDONLY);
 		if(fd == -1) goto for_rmfile;
 
@@ -270,8 +295,11 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		if(size != read(fd, buf, size)) goto for_freebuf;
 
 		close(fd);
-		sprintf(aux, "run.%s.out", addr);
-		unlink(aux);
+		sprintf(aux, "run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
+
+		//unlink(aux);
 		break;
 
 		for_freebuf:
@@ -283,8 +311,11 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		close(fd);
 		for_rmfile:
 		loge(LOG_DEBUG, __FILE__, __LINE__);
-		sprintf(aux, "run.%s.out", addr);
-		unlink(aux);
+		sprintf(aux, "run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out", 
+			tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, 
+			tm.tm_min, tm.tm_sec, addr);
+
+		//unlink(aux);
 	}
 
 	out:
