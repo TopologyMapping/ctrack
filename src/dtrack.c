@@ -433,6 +433,7 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 		if(!p) logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
 		
 		else hopstr = path_tohopstr(p);
+		prober_trace(dt->prober, dst->dst);
 		prober_remap(dt->prober, dst->dst, dst->ttl, hopstr);
 		free(hopstr);
 	}
