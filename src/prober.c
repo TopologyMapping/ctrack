@@ -121,7 +121,7 @@ void prober_remap(struct prober *p, uint32_t dst, int ttl,
 	/* Remaprt data */
 	vdata->remaprt_path = p->remaprt_path;
 	vdata->iface = p->iface;
-	vdata->hopstr = hopstr;
+	vdata->hopstr = strdup(hopstr);
 	vdata->ttl = ttl;
 
 	pthread_t tracer;
@@ -300,6 +300,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
+	free(data->hopstr);
 	free(vdata);
 	pthread_exit((void *)0);
 } /* }}} */

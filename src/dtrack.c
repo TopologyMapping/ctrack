@@ -430,10 +430,17 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 		/* Passes old path's hopstr to remaprt */
 		char *hopstr = NULL;
 		struct path *p = map_find(dt->dst2path, dst, NULL);
-		if(!p) logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
-		
+		if(!p) {
+			logd(LOG_INFO, "%s: can't get hopstr\n", __func__);
+			goto out;
+		}
 		else hopstr = path_tohopstr(p);
-		prober_remap(dt->prober, dst->dst, dst->ttl, hopstr);
+
+		if(strlen(hopstr) < 30) prober_trace(dt->prober, dst->dst);
+		else 
+			prober_remap(dt->prober, dst->dst, dst->ttl, hopstr);
+		
+		out:
 		free(hopstr);
 	}
 } /* }}} */
