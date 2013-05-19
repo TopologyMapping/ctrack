@@ -33,6 +33,7 @@ struct dtrack {
 	struct pavl_table *retrace_all;
 	struct dlist *retrace_fifo;
 	struct pavl_table *retrace_curr;
+	int rmpLogCnt;
 
 	/* topology data: */
 	struct pavl_map *dst2path;

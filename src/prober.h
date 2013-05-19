@@ -32,6 +32,6 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
 
 /* this runs paris-traceroute towards [dst]. when paris-traceroute finishes,
  * the [trace_cb] callback will be called. */
-void prober_trace(struct prober *p, uint32_t dst);
-void prober_remap(struct prober *p, uint32_t dst, int ttl, char *hopstr);
+void prober_trace(struct prober *p, uint32_t dst, struct tm *tm);
+void prober_remap(struct prober *p, int rmpLogCnt, uint32_t dst, int ttl, char *hopstr, struct tm *tm);
 #endif
