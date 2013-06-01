@@ -34,7 +34,6 @@ struct trace_data {
 	uint32_t dst;
 	struct prober *prober;
 	char *paristr_path;
-	int logCnt;
 
 	/* CHANGED */
 	char *remaprt_path;
@@ -121,13 +120,12 @@ void prober_trace(struct prober *p, uint32_t dst, struct tm *tm) { /* {{{ */
 	loge(LOG_FATAL, __FILE__, __LINE__);
 } /* }}} */
 
-void prober_remap(struct prober *p, int rmpLogCnt, uint32_t dst, int ttl, 
+void prober_remap(struct prober *p, uint32_t dst, int ttl, 
 		char *hopstr, struct tm *tm) { /* {{{ */
 	struct trace_data *vdata = malloc(sizeof(struct trace_data));
 	if(!vdata) logea(__FILE__, __LINE__, NULL);
 	vdata->dst = dst;
 	vdata->prober = p;
-	vdata->logCnt = rmpLogCnt;
 
 	vdata->tm =  malloc(sizeof(struct tm));
 	memcpy(vdata->tm, tm, sizeof(struct tm));
@@ -253,7 +251,7 @@ static void * prober_trace_thread(void *vdata) /* {{{ */
 static void * prober_remap_thread(void *vdata) /* {{{ */
 {
 	struct trace_data *data = (struct trace_data *)vdata;
-	char *format = "%s -i %s -p '%s' -d %s -t %d -l logs/remaprt.log%d > run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out";
+	char *format = "%s -i %s -p '%s' -d %s -t %d -l remaprt.log > run.remaprt.%04d%02d%02d%02d%02d%02d.%s.out";
 	char aux[PATH_STR_BUF];
 	char addr[INET_ADDRSTRLEN];
 	char *buf = NULL;
@@ -274,8 +272,8 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 
 	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
 		sprintf(aux, format, data->remaprt_path, data->iface, data->hopstr, addr, data->ttl, 
-			data->logCnt, data->tm->tm_year + 1900, data->tm->tm_mon + 1, 
-			data->tm->tm_mday, data->tm->tm_hour, data->tm->tm_min, data->tm->tm_sec, addr);
+			data->tm->tm_year + 1900, data->tm->tm_mon + 1, data->tm->tm_mday, 
+			data->tm->tm_hour, data->tm->tm_min, data->tm->tm_sec, addr);
 		if(-1 == system(aux)) continue;
 
 		logd(LOG_INFO, "%s remaprt completed, try %d\n", __func__, i);

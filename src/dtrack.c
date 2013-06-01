@@ -76,7 +76,6 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->retrace_curr = pavl_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->retrace_curr) goto out_retrace_fifo;
 	dt->pending_probes = 0;
-	dt->rmpLogCnt = 0;
 
 	dt->iface2info = map_create(iface_cmp_ip_ttl_data, NULL, NULL);
 	if(!dt->iface2info) goto out_retrace_curr;
@@ -466,12 +465,8 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 		else hopstr = path_tohopstr(p);
 
 		if(strlen(hopstr) < 30) prober_trace(dt->prober, dst->dst, dst->tm);
-		else {
-			prober_remap(dt->prober, dt->rmpLogCnt, dst->dst, dst->ttl, hopstr, dst->tm);
-			
-			dt->rmpLogCnt++;
-			if(dt->rmpLogCnt > 10) dt->rmpLogCnt = 0;
-		}
+		else prober_remap(dt->prober, dst->dst, dst->ttl, hopstr, dst->tm);
+		
 		free(hopstr);
 	}
 	return;
