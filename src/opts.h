@@ -27,7 +27,7 @@ struct opts {
 	int skip_tracking;
 	/* path to paris-traceroute executable (-p) */
 	char *paristr_path;
-	/* path to remaproute executable (-p) */
+	/* path to remaproute executable (-r) */
 	char *remaprt_path;
 	/* http path to post new paths (-C) */
 	char *newpath_post;
