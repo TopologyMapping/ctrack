@@ -73,7 +73,7 @@ static struct pathhop * pathhop_create_str(const char *cbuf,
 static void pathhop_destroy(struct pathhop *h);
 static char * pathhop_tostr(const struct pathhop *h);
 static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
-static int pathhop_eq(const struct pathhop *h1, 
+static int pathhop_eq(const struct pathhop *h1,
 		const struct pathhop *h2, uint32_t flags);
 static int pathhop_star(const struct pathhop *h);
 static void pathhop_dst_first(struct pathhop *h, uint32_t dst);
@@ -123,7 +123,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 	char src[80], dst[80], hstr[9128];
 	long tvsec;
 	int r;
-	
+
 	p = malloc(sizeof(struct path));
 	if(!p) logea(__FILE__, __LINE__, NULL);
 
@@ -202,36 +202,13 @@ void path_destroy_void(void *p) /* {{{ */
 
 char * path_tostr(const struct path *p) /* {{{ */
 {
-	char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN], *hstr, *buf;
+	char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN]
 
 	if(!inet_ntop(AF_INET, &p->src, src, INET_ADDRSTRLEN)) goto out;
 	if(!inet_ntop(AF_INET, &p->dst, dst, INET_ADDRSTRLEN)) goto out;
 
-	if(p->length > 0) {
-		int i, bufsz;
-		hstr = malloc(PATH_STR_BUF);
-		if(!hstr) logea(__FILE__, __LINE__, NULL);
-		hstr[0] = '\0';
-		bufsz = PATH_STR_BUF - 1;
-		for(i = 0; i < p->length; i++) {
-			char *s = pathhop_tostr(p->hops[i]);
-			strncat(hstr, s, bufsz);
-			bufsz -= strlen(s);
-			free(s);
-			bufsz = (bufsz < 0) ? 0 : bufsz;
-			strncat(hstr, "|", bufsz);
-			bufsz--;
-			bufsz = (bufsz < 0) ? 0 : bufsz;
-		}
-		assert(*(strchr(hstr, '\0') - 1) == '|');
-		*(strchr(hstr, '\0') - 1) = '\0'; /* remove trailing pipe */
-	} else {
-		hstr = malloc(1);
-		if(!hstr) logea(__FILE__, __LINE__, NULL);
-		*hstr = '\0';
-	}
-
-	buf = malloc(PATH_STR_BUF);
+	char *hstr = path_tohopstr(p);
+	char *buf = malloc(PATH_STR_BUF);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	snprintf(buf, PATH_STR_BUF, "%s %s %d %s", src, dst,
 			(int)p->tstamp.tv_sec, hstr);
@@ -245,10 +222,7 @@ char * path_tostr(const struct path *p) /* {{{ */
 
 char * path_tohopstr(const struct path *p) /* {{{ */
 {
-	/* This prints the pathstr without src, dst and timestamp
-	 * so it fits remaprt's input format */
-
-	char *hstr, *buf;
+	char *hstr;
 
 	if(p->length > 0) {
 		int i, bufsz;
@@ -274,15 +248,7 @@ char * path_tohopstr(const struct path *p) /* {{{ */
 		*hstr = '\0';
 	}
 
-	buf = malloc(PATH_STR_BUF);
-	if(!buf) logea(__FILE__, __LINE__, NULL);
-	snprintf(buf, PATH_STR_BUF, "%s", hstr);
-	free(hstr);
-	return buf;
-
-	out:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	return NULL;
+	return hstr;
 } /* }}} */
 
 int path_diff(struct path *p1, struct path *p2, uint32_t flags) /* {{{ */
@@ -319,7 +285,7 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 		uint8_t flowid, uint32_t ip)
 {
 	struct pathhop *hop = ttl < p->length ? p->hops[ttl] : NULL;
-	
+
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ip, addr, INET_ADDRSTRLEN)) goto out;
 
@@ -331,7 +297,7 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 	if(ip == UINT32_MAX) return 0; /* no information in probe */
 	if(hop == NULL) return 1; /* path has grown */
 	if(pathhop_star(hop)) return 0; /* anything goes */
-	
+
 	for(int i = 0; i < hop->nifaces; i++) {
 		struct iface *iface = hop->ifaces[i];
 		if(iface->ip == ip) {
@@ -362,7 +328,7 @@ struct timespec path_tstamp(const struct path *p) { return p->tstamp; }
 struct pavl_table * path_interfaces(const struct path *p) { return p->ifaces; }
 int path_alias(const struct path *p) { return p->alias; }
 void path_alias_set(struct path *p, int alias) { p->alias = alias; }
-void path_fix_src(struct path *newpath, struct path *oldpath) {
+void path_fix_src(struct path *newpath, const struct path *oldpath) {
 	newpath->src = oldpath->src;
 }
 
@@ -478,7 +444,7 @@ static void path_diff_fill_missing(struct path *p1, /* {{{ */
 		newh = pathhop_create_copy(longer->hops[ttl]);
 		path_set_hop(shorter, ttl, newh);
 	}
-	
+
 	return;
 } /* }}} */
 
@@ -527,7 +493,7 @@ static void path_remove_end_stars(struct path *p) /* {{{ */
 {
 	while(p->length > 0 && pathhop_star(p->hops[p->length-1])) {
 		pathhop_destroy(p->hops[p->length-1]);
-		p->length--;	
+		p->length--;
 	}
 } /* }}} */
 
@@ -538,7 +504,7 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 {
 	int i;
 	struct pathhop *newh;
-	
+
 	newh = malloc(sizeof(struct pathhop));
 	if(!newh) logea(__FILE__, __LINE__, NULL);
 
@@ -690,7 +656,7 @@ static void pathhop_dst_first(struct pathhop *h, uint32_t dst) /* {{{ */
 struct iface * iface_create(uint32_t dst, uint8_t ttl) /* {{{ */
 {
 	struct iface *iface;
-	iface = iface_create_str("255.255.255.255:0:0.0,0.0,0.0,0.0:", 
+	iface = iface_create_str("255.255.255.255:0:0.0,0.0,0.0,0.0:",
 			(struct timespec){ 0, 0 }, ttl);
 	iface->ip = dst;
 	return iface;
@@ -749,9 +715,9 @@ char * iface_tostr(const struct iface *iface) /* {{{ */
 	buf[0] = '\0';
 	snprintf(buf, 1024, "%s:%s:%.2f,%.2f,%.2f,%.2f:%s",
 			addr, flowids, iface->rttmin, iface->rttavg,
-			iface->rttmax, iface->rttvar, 
+			iface->rttmax, iface->rttvar,
 			(iface->flags ? iface->flags : ""));
-	
+
 	return buf;
 
 	out:
@@ -775,7 +741,7 @@ int iface_cmp_ip_ttl_data(const void *v1, const void *v2, void *dummy) /* {{{ */
 {
 	struct iface *i1 = (struct iface *)v1;
 	struct iface *i2 = (struct iface *)v2;
-	return 2*((i1->ip > i2->ip) - (i1->ip < i2->ip)) + 
+	return 2*((i1->ip > i2->ip) - (i1->ip < i2->ip)) +
 			(i1->ttl > i2->ttl) - (i1->ttl < i2->ttl);
 } /* }}} */
 
@@ -822,9 +788,9 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 			flowids, &iface->rttmin, &iface->rttavg,
 			&iface->rttmax, &iface->rttvar, flags);
 	if(r < 6) goto out_iface;
-	
+
 	if(!inet_pton(AF_INET, addr, &iface->ip)) goto out_iface;
-	
+
 	{
 		int ids[256];
 		char *id, *ptr;
@@ -882,7 +848,7 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 	struct path *newp, *oldp;
 	struct pathentry *e = pathdb_init_dst(db, p->dst);
 	newp = path_create_copy(p);
-	oldp = dlist_find_remove(e->dl, newp, pathdb_cmp_path, NULL);	
+	oldp = dlist_find_remove(e->dl, newp, pathdb_cmp_path, NULL);
 	if(oldp) {
 		dlist_push_right(e->dl, oldp);
 		assert(e->dl->count <= db->max_aliases);

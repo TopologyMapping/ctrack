@@ -38,7 +38,7 @@ struct pavl_table * path_interfaces(const struct path *p);
 /* [p]'s identifier (computed after calling pathdb_alias on [p]). */
 int path_alias(const struct path *p);
 void path_alias_set(struct path *p, int alias);
-void path_fix_src(struct path *newpath, struct path *oldpath);
+void path_fix_src(struct path *newpath, const struct path *oldpath);
 
 struct iface * iface_create_copy(const struct iface *origin);
 void iface_destroy(struct iface *iface);
