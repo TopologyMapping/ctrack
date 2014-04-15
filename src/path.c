@@ -202,7 +202,7 @@ void path_destroy_void(void *p) /* {{{ */
 
 char * path_tostr(const struct path *p) /* {{{ */
 {
-	char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN]
+	char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN];
 
 	if(!inet_ntop(AF_INET, &p->src, src, INET_ADDRSTRLEN)) goto out;
 	if(!inet_ntop(AF_INET, &p->dst, dst, INET_ADDRSTRLEN)) goto out;
