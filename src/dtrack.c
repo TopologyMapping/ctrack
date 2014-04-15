@@ -18,22 +18,20 @@
 #include "curlpost.h"
 #include "cyc.h"
 
-struct remapData {
-	uint32_t dst;
-	int ttl;
-	struct tm *tm;
-};
+#define DTRACK_PROBE_STATUS_MATCH 0
+#define DTRACK_PROBE_STATUS_CHANGE 1
 
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
-
 static void * dtrack_thread(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
 static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, int ttl,
-		struct tm *tm);
+		const char *timestr);
 static void dtrack_retrace_next(struct dtrack *dt);
+
+static void dtrack_check_update_rates(struct dtrack *dt);
 
 static void dtrack_iface_add(struct dtrack *dt, const struct path *p);
 static void dtrack_iface_delete(struct dtrack *dt, const struct path *p);
@@ -48,7 +46,9 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, void *vtrack);
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np);
 static void dtrack_store_probe(const struct dtrack *dt,
 		const struct path *p, uint8_t ttl, uint8_t flowid,
-		uint32_t answer_ip, const char *status, struct tm *tm);
+		uint32_t answer_ip, int status, const char *timestr);
+
+static char * dtrack_ident_str(void);
 
 /*****************************************************************************
  * public implementations
@@ -101,11 +101,11 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	if(opts->output_pfx) {
 		char *pfx = malloc(strlen(opts->output_pfx) + 10);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
-		sprintf(pfx, "%spaths", opts->output_pfx);
+		sprintf(pfx, "%s/paths", opts->output_pfx);
 		dt->pathfd = cyc_init_periodic(pfx, 300);
 		if(!dt->pathfd) logea(__FILE__, __LINE__, NULL);
 		if(opts->output_probes) {
-			sprintf(pfx, "%sprobes", opts->output_pfx);
+			sprintf(pfx, "%s/probes", opts->output_pfx);
 			dt->probefd = cyc_init_periodic(pfx, 300);
 			if(!dt->probefd) logea(__FILE__, __LINE__, NULL);
 		}
@@ -127,14 +127,10 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		int i;
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
-			time_t rawtime;
-			struct tm *tm = malloc(sizeof(struct tm));
-			time(&rawtime);
-			gmtime_r(&rawtime, tm);
-
-			dtrack_retrace_enqueue(dt, dt->dstlist[i], -1, tm);
-
-			free(tm);
+			char *tstr = dtrack_ident_str();
+			dtrack_retrace_enqueue(dt, dt->dstlist[i],
+					PROBER_PARIS_RETRACE_TTL, tstr);
+			free(tstr);
 		}
 		while(map_count(dt->dst2path) < dt->dstcnt) {
 			logd(LOG_EXTRA, "%s: init: %d of %d paths traced\n",
@@ -258,34 +254,36 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
 	if(!p) logea(__FILE__, __LINE__, "probing untracked destination");
 
-	logd(LOG_EXTRA, "%s: ", __func__);
-	logip(LOG_EXTRA, dst);
-	logd(LOG_EXTRA, "\n");
+	char addr[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
+	logd(LOG_EXTRA, "%s: %s\n", __func__, addr);
 
 	struct pavl_traverser trav;
-	struct iface *if_min, *if_path, *if_global;
-	struct ifinfo *info_min;
-	if_min = NULL;
-	for(if_path = pavl_t_first(&trav, path_interfaces(p)); if_path;
-			if_path = pavl_t_next(&trav)) {
+	struct iface *iffmin = NULL;
+	struct ifinfo *iiffmin;
+	struct iface *ciff = pavl_t_first(&trav, path_interfaces(p));
+	for(; ciff; ciff = pavl_t_next(&trav)) {
 		struct ifinfo *info;
-		info = map_find(dt->iface2info, if_path,
-				(const void **)&if_global);
-		if(if_min == NULL || timespec_cmp(info->tstamp,
-					info_min->tstamp) < 0) {
-			if_min = if_global;
-			info_min = info;
+		struct iface *iff;
+		info = map_find(dt->iface2info, ciff, (const void **)&iff);
+		if(ciff == NULL || timespec_cmp(info->tstamp,
+						iiffmin->tstamp) < 0) {
+			iffmin = iff;
+			iiffmin = info;
 		}
 	}
 
-	int flowid = iface_random_flowid(if_min);
-	if (iface_ttl(if_min)+1 >= MAX_PATH_LENGTH) {
-		logd(LOG_EXTRA, "%s: path too long. Will not probe further than 32 hops"
-			, __func__);
-	}
+	int flowid = iface_random_flowid(iffmin);
+	if(iface_ttl(iffmin)+1 >= MAX_PATH_LENGTH) goto out_toolong;
 	dt->pending_probes++;
-	prober_probe(dt->prober, dst, iface_ttl(if_min)+1, flowid);
-	info_min->tstamp = dt->tstamp;
+	prober_probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
+	iiffmin->tstamp = dt->tstamp;
+
+	return;
+
+	out_toolong:
+	logd(LOG_EXTRA, "%s: path too long\n", __func__);
+	return;
 } /* }}} */
 
 static void dtrack_sleep(struct dtrack *dt) /* {{{ */
@@ -312,91 +310,74 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /* {{{ */
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
 
-	/* Timestamp stuff */
-	time_t rawtime;
-	struct tm *tm = malloc(sizeof(struct tm));
-	time(&rawtime);
-	if(!gmtime_r(&rawtime, tm)) goto out;
-
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
-	if(!p) logea(__FILE__, __LINE__, "bug: probe to untracked destination");
+	if(!p) goto out_nopath;
 
-	char *status = "match";
+	char *timestr = dtrack_ident_str();
+	int status = DTRACK_PROBE_STATUS_MATCH;
 	if(path_check_change(p, ttl-1, flowid, answer_ip)) {
 		/* -1 because arrays start counting from zero, routers at 1 */
-		status = "change";
-		dtrack_retrace_enqueue(dt, dst, ttl-1, tm);
+		status = DTRACK_PROBE_STATUS_CHANGE;
+		dtrack_retrace_enqueue(dt, dst, ttl-1, timestr);
 	}
-	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, tm);
+	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
+	dt->pending_probes--;
+	free(timestr);
 
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
-	dt->pending_probes--;
 	pthread_mutex_unlock(&dt->mutex);
 
-	out:
-	free(tm);
+	return;
+
+	char addr[INET_ADDRSTRLEN];
+	out_nopath:
+	if(!inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
+	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
 } /* }}} */
 
-static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, void *vtrack) /* {{{ */
+static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, /* {{{ */
+		void *vtrack)
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
-	struct path *newpath;
-	struct path *oldpath;
-	uint32_t *dstptr;
-	struct timespec ts;
 
-	newpath = path_create_str_safe(buf, dst);
+	struct path *newpath = path_create_str_safe(buf, dst);
 	if(!newpath) goto out;
 	if(buf) free(buf);
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
-	/* Discards wrong remaprt src */
-	if (ttl != -1) {
-		oldpath = map_find(dt->dst2path, &dst, NULL);
+	struct path *oldpath = map_delete(dt->dst2path, &dst);
+	map_assert_insert(dt->dst2path, path_dstptr(newpath), newpath);
+
+	if(ttl != PROBER_PARIS_RETRACE_TTL) {
+		assert(oldpath);
 		path_fix_src(newpath, oldpath);
 	}
 
-	dtrack_store_path(dt, newpath);
-
-	assert(dst == path_dst(newpath));
-	assert(pavl_find(dt->retrace_curr, &dst));
-	dstptr = pavl_assert_delete(dt->retrace_curr, &dst);
-	free(dstptr);
-	dstptr = pavl_assert_delete(dt->retrace_all, &dst);
-	free(dstptr);
-
-	dtrack_iface_add(dt, newpath);
-	oldpath = map_delete(dt->dst2path, &dst);
-	map_assert_insert(dt->dst2path, path_dstptr(newpath), newpath);
 	if(oldpath) {
 		dtrack_iface_delete(dt, oldpath);
 		path_destroy(oldpath);
 	}
+
+	dtrack_iface_add(dt, newpath);
+	dtrack_store_path(dt, newpath);
+
+	assert(dst == path_dst(newpath));
+	struct probereq *req1 = pavl_assert_delete(dt->retrace_curr, &dst);
+	struct probereq *req2 = pavl_assert_delete(dt->retrace_all, &dst);
+	assert(req1 == req2);
+	prober_request_destroy(req1);
+
 	pathdb_alias(dt->pathdb, newpath);
 	logd(LOG_EXTRA, "%s: alias %d of %d\n", __func__, path_alias(newpath),
 			pathdb_naliases(dt->pathdb, path_dst(newpath)));
-	
-	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 
-	timespec_sub(dt->tstamp, dt->realloc_tstamp, &ts);
-	if(timespec_cmp(ts, dt->realloc_period) > 0) {
-		/* checking if initial path mapping is complete: */
-		if(map_count(dt->dst2path) == dt->dstcnt) {
-			uint32_t *dsts = NULL;
-			double *rates = NULL;
-			alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
-					&dsts, &rates);
-			seq_update(dt->seq, dsts, rates, dt->dstcnt);
-			dt->realloc_tstamp = dt->tstamp;
-			free(dsts);
-			free(rates);
-		}
-	}
+	alloc_update_path(dt->alloc, dt->tstamp, newpath);
+	dtrack_check_update_rates(dt);
 
 	dtrack_retrace_next(dt);
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
@@ -405,40 +386,44 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int ttl, void *vtrack) /* {
 
 	out:
 	logea(__FILE__, __LINE__, "path string could not be parsed.");
-	free(buf);
+	if(buf) free(buf);
+	req1 = pavl_assert_delete(dt->retrace_curr, &dst);
+	req2 = pavl_assert_delete(dt->retrace_all, &dst);
+	assert(req1 == req2);
+	prober_request_destroy(req1);
 	return;
 } /* }}} */
 
-static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, int ttl,
-		struct tm *tm) /* {{{ */
+static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, /* {{{ */
+		int ttl, const char *timestr)
 {
-	struct remapData *dstptr1, *dstptr2;
-
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 	if(pavl_find(dt->retrace_all, &dst)) goto out;
-	dstptr1 = malloc(sizeof(struct remapData));
-	if(!dstptr1) goto out;
-	dstptr2 = malloc(sizeof(struct remapData));
-	if(!dstptr2) goto out_ptr1;
-	dstptr1->dst = dst; dstptr2->dst = dst;
-	dstptr1->ttl = ttl; dstptr2->ttl = ttl;
 
-	dstptr1->tm = malloc(sizeof(struct tm));
-	memcpy(dstptr1->tm, tm, sizeof(struct tm));
-	dstptr2->tm = malloc(sizeof(struct tm));
-	memcpy(dstptr2->tm, tm, sizeof(struct tm));
+	struct probereq *req;
+	if(ttl == PROBER_PARIS_RETRACE_TTL) {
+		req = prober_request_create(dst, ttl, timestr, NULL);
+	} else {
+		struct path *p = map_find(dt->dst2path, &(dst), NULL);
+		if(!p) goto out;
+		if(path_length(p) <= 4) {
+			req = prober_request_create(dst,
+					PROBER_PARIS_RETRACE_TTL,
+					timestr, NULL);
+		} else {
+			char *hopstr = path_tohopstr(p);
+			req = prober_request_create(dst, ttl, timestr, hopstr);
+		}
+	}
 
-	pavl_assert_insert(dt->retrace_all, dstptr1);
-	dlist_push_right(dt->retrace_fifo, dstptr2);
+	pavl_assert_insert(dt->retrace_all, req);
+	dlist_push_right(dt->retrace_fifo, req);
 	dtrack_retrace_next(dt);
 
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 
-	out_ptr1:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	free(dstptr1);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	pthread_mutex_unlock(&dt->mutex);
@@ -447,31 +432,38 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, int ttl,
 static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
-	struct remapData *dst;
-	if(pavl_count(dt->retrace_curr) >= DTRACK_MAX_PARISTR_INSTANCES) return;
+	if(pavl_count(dt->retrace_curr) >= DTRACK_PARISTR_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
-	dst = dlist_pop_left(dt->retrace_fifo);
-	pavl_assert_insert(dt->retrace_curr, dst);
-	
-	if(dst->ttl == -1) prober_trace(dt->prober, dst->dst, dst->tm);
-	else {
-		/* Passes old path's hopstr to remaprt */
-		char *hopstr = NULL;
-		struct path *p = map_find(dt->dst2path, dst, NULL);
-		if(!p) {
-			logd(LOG_INFO, "%s: can't find path\n", __func__);
-			goto out;
-		}
-		else hopstr = path_tohopstr(p);
-
-		if(strlen(hopstr) < 30) prober_trace(dt->prober, dst->dst, dst->tm);
-		else prober_remap(dt->prober, dst->dst, dst->ttl, hopstr, dst->tm);
-		
-		free(hopstr);
-	}
+	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
+	pavl_assert_insert(dt->retrace_curr, req);
+	prober_remap(dt->prober, req);
 	return;
-	out:
-		free(dst->tm);
+} /* }}} */
+
+static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
+{
+	/* requires dt->mutex to be locked */
+	/* requires dt->tstamp to be updates */
+	if(map_count(dt->dst2path) < dt->dstcnt) {
+		/* initial map is incomplete. */
+		return;
+	}
+
+	struct timespec ts;
+	timespec_sub(dt->tstamp, dt->realloc_tstamp, &ts);
+	if(timespec_cmp(ts, dt->realloc_period) < 0) {
+		/* not time to reallocate rates yet */
+		return;
+	}
+
+	uint32_t *dsts = NULL;
+	double *rates = NULL;
+	alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
+			&dsts, &rates);
+	seq_update(dt->seq, dsts, rates, dt->dstcnt);
+	dt->realloc_tstamp = dt->tstamp;
+	free(dsts);
+	free(rates);
 } /* }}} */
 
 static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
@@ -545,17 +537,16 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
 
 static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 		const struct path *p, uint8_t ttl, uint8_t flowid,
-		uint32_t answer, const char *status, struct tm *tm)
+		uint32_t hop, int status, const char *timestr)
 {
-	char dstaddr[INET_ADDRSTRLEN], answeraddr[INET_ADDRSTRLEN];
+	char daddr[INET_ADDRSTRLEN] = "0.0.0.0";
+	char haddr[INET_ADDRSTRLEN] = "0.0.0.0";
 	char line[4096];
 	uint32_t dst = path_dst(p);
-	if(!inet_ntop(AF_INET, &dst, dstaddr, INET_ADDRSTRLEN)) goto out;
-	if(!inet_ntop(AF_INET, &answer, answeraddr, INET_ADDRSTRLEN)) goto out;
-	snprintf(line, 4096, "%s: time=%04d%02d%02d%02d%02d%02d dst=%s ttl=%d flowid=%d resp=%s",
-			status, tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, 
-			tm->tm_hour, tm->tm_min, tm->tm_sec, dstaddr, (int)ttl, 
-			(int)flowid, answeraddr);
+	inet_ntop(AF_INET, &dst, daddr, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &hop, haddr, INET_ADDRSTRLEN);
+	snprintf(line, 4096, "change=%d time=%s dst=%s ttl=%d flow=%d resp=%s",
+			status, timestr, daddr, (int)ttl, (int)flowid, haddr);
 	logd(LOG_INFO, "%s\n", line);
 	if(dt->probefd) {
 		if(!cyc_printf(dt->probefd, "%s\n", line)) {
@@ -563,7 +554,15 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 		}
 	}
 	return;
-
-	out:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
 } /* }}} */
+
+static char * dtrack_ident_str(void)/*{{{*/
+{
+	struct tm gmtm;
+	time_t timett = time(NULL);
+	gmtime_r(&timett, &gmtm);
+	char *ident = malloc(256);
+	if(!ident) logea(__FILE__, __LINE__, NULL);
+	strftime(ident, 256, "%Y%m%d%H%M%S", &gmtm);
+	return ident;
+}/*}}}*/

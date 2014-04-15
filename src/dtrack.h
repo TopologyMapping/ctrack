@@ -12,7 +12,7 @@
 
 #define DTRACK_FLAG_STOP 1
 
-#define DTRACK_MAX_PARISTR_INSTANCES 5
+#define DTRACK_PARISTR_INSTANCES 5
 
 struct dtrack {
 	/* configuration: */
