@@ -34,6 +34,7 @@ int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
 uint32_t path_dst(const struct path *p);
 const uint32_t * path_dstptr(const struct path *p);
 struct timespec path_tstamp(const struct path *p);
+int path_length(const struct path *p);
 struct pavl_table * path_interfaces(const struct path *p);
 /* [p]'s identifier (computed after calling pathdb_alias on [p]). */
 int path_alias(const struct path *p);

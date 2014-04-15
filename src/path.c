@@ -331,6 +331,7 @@ void path_alias_set(struct path *p, int alias) { p->alias = alias; }
 void path_fix_src(struct path *newpath, const struct path *oldpath) {
 	newpath->src = oldpath->src;
 }
+int path_length(const struct path *path) { return path->length; }
 
 /*****************************************************************************
  * static implementations
