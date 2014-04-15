@@ -21,8 +21,9 @@ typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
  * interface independently). [probe_cb] and [trace_cb] get called with
  * [user_data] when the confirmation modules answers a probe request and when
  * paris-traceroute finishes running a trace request, respectively. */
-struct prober * prober_create(const struct opts *opts, prober_probe_cb probe_cb,
-		prober_trace_cb trace_cb, void *user_data);
+struct prober * prober_create(const struct opts *opts,
+		prober_probe_cb probe_cb, prober_trace_cb trace_cb,
+		void *user_data);
 void prober_destroy(struct prober *p);
 
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a
@@ -32,6 +33,7 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
 
 /* this runs paris-traceroute towards [dst]. when paris-traceroute finishes,
  * the [trace_cb] callback will be called. */
-void prober_trace(struct prober *p, uint32_t dst, struct tm *tm);
-void prober_remap(struct prober *p, uint32_t dst, int ttl, char *hopstr, struct tm *tm);
+void prober_trace(struct prober *p, uint32_t dst, const struct tm *tm);
+void prober_remap(struct prober *p, uint32_t dst, int ttl,
+		const char *hopstr, const struct tm *tm);
 #endif
