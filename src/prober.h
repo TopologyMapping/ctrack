@@ -4,7 +4,16 @@
 #include <inttypes.h>
 #include "opts.h"
 
+#define PROBER_PARIS_RETRACE_TTL (-1)
+
 struct prober;
+
+struct probereq {
+	uint32_t dst;
+	int ttl;
+	char *timestr;
+	char *hopstr; /* remap-specific: */
+};
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
  * and must be freed by the callback function. */
@@ -31,9 +40,12 @@ void prober_destroy(struct prober *p);
  * timeout), the [probe_cb] callback is called. */
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
 
-/* this runs paris-traceroute towards [dst]. when paris-traceroute finishes,
- * the [trace_cb] callback will be called. */
-void prober_trace(struct prober *p, uint32_t dst, const struct tm *tm);
-void prober_remap(struct prober *p, uint32_t dst, int ttl,
-		const char *hopstr, const struct tm *tm);
+/* this runs paristr or remaprt towards [req->dst]. when they finish the
+ * [p->trace_cb] callback will be called. */
+void prober_remap(struct prober *p, const struct probereq *req);
+
+/* this function duplicates timestr */
+struct probereq * prober_request_create(uint32_t dst, int ttl,
+		const char *timestr, const char *hopstr);
+void prober_request_destroy(struct probereq *req);
 #endif

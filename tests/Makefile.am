@@ -1,3 +1,5 @@
+AUTOMAKE_OPTIONS = subdir-objects
+
 noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features \
 		  test-nn4
 

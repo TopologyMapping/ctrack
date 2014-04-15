@@ -29,12 +29,11 @@ struct prober {
 	int refcnt;
 };
 
-struct trace_data {
-	uint32_t dst;
+struct tracedata {
 	struct prober *prober;
-	struct tm *tm;
-	/* remap-specific: */
-	char *hopstr;
+	char *cmdline;
+	char *outfile;
+	uint32_t dst;
 	int ttl;
 };
 
@@ -42,6 +41,10 @@ static void prober_probe_reply(struct confirm_query *q);
 static void * prober_trace_thread(void *vdata);
 static void * prober_remap_thread(void *vdata);
 static char * prober_read_file(const char *fn);
+
+static struct tracedata * prober_tracedata_create(struct prober *prober,
+		const struct probereq *req);
+static void prober_tracedata_destroy(struct tracedata *data);
 
 /*****************************************************************************
  * public implementations
@@ -85,54 +88,12 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
 	confirm_query(p->confirm, q);
 } /* }}} */
 
-void prober_trace(struct prober *p, uint32_t dst, /* {{{ */
-		const struct tm *tm) {
-	struct trace_data *vdata = malloc(sizeof(struct trace_data));
-	if(!vdata) logea(__FILE__, __LINE__, NULL);
-	vdata->dst = dst;
-	vdata->ttl = -1;
-	vdata->prober = p;
-
-	vdata->tm =  malloc(sizeof(struct tm));
-	memcpy(vdata->tm, tm, sizeof(struct tm));
+void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
+{
+	struct tracedata *data = prober_tracedata_create(p, req);
 
 	pthread_t tracer;
-	if(pthread_create(&tracer, NULL, prober_trace_thread, vdata)) {
-		goto free_vdata;
-	}
-	p->refcnt++;
-
-	if(pthread_detach(tracer)) goto out;
-
-	return;
-
-	free_vdata:
-	loge(LOG_FATAL, __FILE__, __LINE__);
-	free(vdata->tm);
-	free(vdata);
-	out:
-	loge(LOG_FATAL, __FILE__, __LINE__);
-} /* }}} */
-
-void prober_remap(struct prober *p, uint32_t dst, int ttl, /* {{{ */
-		const char *hopstr, const struct tm *tm) {
-	struct trace_data *tdata = malloc(sizeof(struct trace_data));
-	if(!tdata) logea(__FILE__, __LINE__, NULL);
-	tdata->dst = dst;
-	tdata->prober = p;
-
-	tdata->tm = malloc(sizeof(struct tm));
-	if(!tdata->tm) logea(__FILE__, __LINE__, NULL);
-	memcpy(tdata->tm, tm, sizeof(struct tm));
-
-	tdata->hopstr = strdup(hopstr);
-	if(!tdata->hopstr) logea(__FILE__, __LINE__, NULL);
-
-	tdata->ttl = ttl;
-
-	pthread_t tracer;
-
-	if(pthread_create(&tracer, NULL, prober_remap_thread, tdata)) {
+	if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 		goto out_tdata;
 	}
 	p->refcnt++;
@@ -143,20 +104,20 @@ void prober_remap(struct prober *p, uint32_t dst, int ttl, /* {{{ */
 
 	out_tdata:
 	loge(LOG_FATAL, __FILE__, __LINE__);
-	free(tdata->hopstr);
-	free(tdata->tm);
-	free(tdata);
+	prober_tracedata_destroy(data);
 	out:
 	loge(LOG_FATAL, __FILE__, __LINE__);
 } /* }}} */
 
 static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 {
-	logd(LOG_EXTRA, "query dst ");
-	logip(LOG_EXTRA, q->dst);
-	logd(LOG_EXTRA, " ttl %d flowid %d -> ", q->ttl, q->flowid);
-	logip(LOG_EXTRA, q->ip);
-	logd(LOG_EXTRA, "\n");
+	char dstaddr[INET_ADDRSTRLEN] = "0.0.0.0";
+	char ipaddr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(q->dst), dstaddr, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &(q->ip), ipaddr, INET_ADDRSTRLEN);
+
+	logd(LOG_EXTRA, "query dst %s ttl %d flowid %d -> %s\n", dstaddr,
+			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
 	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data);
@@ -165,100 +126,29 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 	return;
 } /* }}} */
 
-static void * prober_trace_thread(void *vdata) /* {{{ */
-{
-	struct trace_data *data = (struct trace_data *)vdata;
-	char *buf = NULL;
-
-	assert(data->ttl == -1);
-
-	char addr[INET_ADDRSTRLEN];
-	logd(LOG_INFO, "%s starting\n", __func__);
-	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
-
-	char date[256];
-	strftime(date, 256, "%Y%m%d%H%M%S", data->tm);
-
-	char *format = "%s -a exhaustive -n -p icmp %s > "
-			"run.paristr.%s.%s.out";
-	char cmd[1024];
-	sprintf(cmd, format, data->prober->paristr_path, addr, date, addr);
-
-	char fn[256];
-	sprintf(fn, "run.paristr.%s.%s.out", date, addr);
-
-	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
-		if(-1 == system(cmd)) continue;
-		logd(LOG_INFO, "%s paristr completed, try %d\n", __func__, i);
-		buf = prober_read_file(fn);
-		if(buf) break;
-	}
-
-	out:
-	loge(LOG_FATAL, __FILE__, __LINE__);
-	if(!buf) {
-		logd(LOG_DEBUG, "%s: no paristr output.\n", __func__);
-		buf = malloc(256);
-		if(!buf) logea(__FILE__, __LINE__, NULL);
-		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
-		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
-	}
-
-	data->prober->trace_cb(buf, data->dst, data->ttl,
-			data->prober->cb_data);
-
-	logd(LOG_INFO, "%s finishing\n", __func__);
-	data->prober->refcnt--;
-	assert(data->hopstr == NULL);
-	free(data->tm);
-	free(data);
-	pthread_exit((void *)0);
-} /* }}} */
-
 static void * prober_remap_thread(void *vdata) /* {{{ */
 {
-	struct trace_data *data = (struct trace_data *)vdata;
-	char aux[PATH_STR_BUF];
+	struct tracedata *data = (struct tracedata *)vdata;
 	char *buf = NULL;
 
-	if(data->hopstr == NULL) {
-		logd(LOG_INFO, "%s bug; remaprt requires hopstr\n", __func__);
-		goto out;
-	}
-
-	logd(LOG_INFO, "%s starting remaprt\n", __func__);
-
-	char date[256];
-	strftime(date, 256, "%Y%m%d%H%M%S", data->tm);
-
-	char addr[INET_ADDRSTRLEN];
-	if(!inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN)) goto out;
-
-	logd(LOG_INFO, "%s time: %s parameters: interface %s ttl %d "
-			"destination %s hopstr %s\n", __func__,
-			date, data->prober->iface, data->ttl, addr,
-			data->hopstr);
-
-	char *format = "%s -i %s -p '%s' -d %s -t %d -l remaprt.log > "
-			"run.remaprt.%s.%s.out";
-	char cmd[1024];
-	sprintf(cmd, format, data->prober->remaprt_path, data->prober->iface,
-			data->hopstr, addr, data->ttl, date, addr);
-
-	char fn[256];
-	sprintf(fn, "run.remaprt.%s.%s.out", date, addr);
+	logd(LOG_INFO, "%s starting remap\n", __func__);
+	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
 	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
-		if(-1 == system(aux)) continue;
-		logd(LOG_INFO, "%s remaprt completed, try %d\n", __func__, i);
-		buf = prober_read_file(fn);
+		int status = system(data->cmdline);
+		if(status == -1 || !WIFEXITED(status)) continue;
+		if(WEXITSTATUS(status) != EXIT_SUCCESS) continue;
+		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
+		buf = prober_read_file(data->outfile);
 		if(buf) break;
 	}
 
 	out:
 	loge(LOG_FATAL, __FILE__, __LINE__);
 	if(!buf) {
-		logd(LOG_DEBUG, "%s: no remaprt output.\n", __func__);
+		logd(LOG_DEBUG, "%s: no output\n", __func__);
+		char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+		inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN);
 		buf = malloc(256);
 		if(!buf) logea(__FILE__, __LINE__, NULL);
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
@@ -270,9 +160,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
-	free(data->tm);
-	free(data->hopstr);
-	free(vdata);
+	prober_tracedata_destroy(data);
 	pthread_exit((void *)0);
 } /* }}} */
 
@@ -305,4 +193,91 @@ static char * prober_read_file(const char *fn)/*{{{*/
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	unlink(fn);
 	return NULL;
+}/*}}}*/
+
+
+/*****************************************************************************
+ * probereq implementations
+ ****************************************************************************/
+struct probereq * prober_request_create(uint32_t dst, int ttl, /*{{{*/
+		const char *timestr, const char *hopstr)
+{
+	struct probereq *req = malloc(sizeof(*req));
+	if(!req) logea(__FILE__, __LINE__, NULL);
+	req->dst = dst;
+	assert(ttl == PROBER_PARIS_RETRACE_TTL || (ttl >= 0 || ttl <= 32));
+	assert(ttl == PROBER_PARIS_RETRACE_TTL || hopstr != NULL);
+	assert(ttl != PROBER_PARIS_RETRACE_TTL || hopstr == NULL);
+	req->ttl = ttl;
+	req->timestr = strdup(timestr);
+	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
+	req->hopstr = NULL;
+	if(hopstr) {
+		req->hopstr = strdup(hopstr);
+		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
+	}
+}/*}}}*/
+
+void prober_request_destroy(struct probereq *req)/*{{{*/
+{
+	free(req->timestr);
+	if(req->hopstr) free(req->hopstr);
+	free(req);
+}/*}}}*/
+
+
+/*****************************************************************************
+ * tracedata implementations
+ ****************************************************************************/
+static struct tracedata * prober_tracedata_create( /*{{{*/
+		struct prober *prober, const struct probereq *req)
+{
+	const int CMDLINE_LEN = 8000;
+	struct tracedata *data = malloc(sizeof(*data));
+	data->prober = prober;
+	data->dst = req->dst;
+	data->ttl = req->ttl;
+	data->cmdline = NULL;
+	data->outfile = malloc(CMDLINE_LEN);
+	if(!data->outfile) logea(__FILE__, __LINE__, NULL);
+
+	char *filefmt = "run.%s.%s.%s.out";
+	char addr[INET_ADDRSTRLEN] = "addr";
+	inet_ntop(AF_INET, &(req->dst), addr, INET_ADDRSTRLEN);
+
+	int chars;
+	if(req->ttl != PROBER_PARIS_RETRACE_TTL) {
+		assert(req->hopstr != NULL);
+		snprintf(data->outfile, CMDLINE_LEN, filefmt, "remaprt", req->timestr, addr);
+
+		char *fmt = "%s -i %s -p '%s' -d %s -t %d -l remaprt.%s.%s.log > %s";
+		data->cmdline = malloc(CMDLINE_LEN);
+		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
+		chars = snprintf(data->outfile, 8192, fmt, prober->remaprt_path, prober->iface, req->hopstr, addr, req->ttl, req->timestr, addr, data->outfile);
+		if(chars >= CMDLINE_LEN) {
+			logd(LOG_FATAL, "%s: remaprt cmd too long\n",__func__);
+			logd(LOG_FATAL, "%s: trying paristr\n", __func__);
+			free(data->cmdline);
+			data->cmdline = NULL;
+		}
+	}
+
+	if(data->cmdline == NULL) {
+		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr", req->timestr, addr);
+		char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt, prober->paristr_path, addr, data->outfile);
+		if(chars >= CMDLINE_LEN) {
+			logea(__FILE__, __LINE__, "paristr cmdline too long\n");
+		}
+	}
+
+	assert(data->cmdline);
+	return data;
+} /* }}} */
+
+static void prober_tracedata_destroy(struct tracedata *data)/*{{{*/
+{
+	free(data->cmdline);
+	free(data->outfile);
+	free(data);
 }/*}}}*/
