@@ -92,7 +92,7 @@ void alloc_destroy(struct alloc *a) /* {{{ */
 } /* }}} */
 
 void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
-		struct pavl_map *dst2path, 
+		struct pavl_map *dst2path,
 		uint32_t **dsts, double **rates)
 {
 	logd(LOG_DEBUG, "entering %s: reallocating probing rates\n", __func__);
@@ -192,7 +192,7 @@ static double * alloc_optimize(struct alloc *a, /* {{{ */
 	logd(LOG_INFO, "nlopt done. exit code %d, objective %.6f.\n", r, F);
 	clock_gettime(CLOCK_REALTIME, &now);
 	timespec_logl(LOG_INFO, now);
-	
+
 	return rates;
 
 	out_nlo:
@@ -256,7 +256,7 @@ static void alloc_dump_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 	double now = timespec_todouble(tstamp);
 	if(now - a->last_dump < a->dump_period) return;
 	cyc_printf(a->dumpfd, "probing rates at %.2f\n", now);
-	cyc_lock_file(a->dumpfd);
+	cyc_file_lock(a->dumpfd);
 	for(int i = 0; i < ndsts; i++) {
 		char addr[INET_ADDRSTRLEN];
 		if(!inet_ntop(AF_INET, &dsts[i], addr, INET_ADDRSTRLEN)) {
@@ -265,6 +265,6 @@ static void alloc_dump_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 		}
 		cyc_printf(a->dumpfd, "%s %.8f\n", addr, rates[i]);
 	}
-	cyc_unlock_file(a->dumpfd);
+	cyc_file_unlock(a->dumpfd);
 	a->last_dump = (time_t)now;
 } /* }}} */
