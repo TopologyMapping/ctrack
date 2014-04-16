@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <assert.h>
 
+#include <sys/wait.h>
 #include <fcntl.h>
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -216,6 +217,7 @@ struct probereq * prober_request_create(uint32_t dst, int ttl, /*{{{*/
 		req->hopstr = strdup(hopstr);
 		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
 	}
+	return req;
 }/*}}}*/
 
 void prober_request_destroy(struct probereq *req)/*{{{*/
@@ -234,6 +236,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 {
 	const int CMDLINE_LEN = 8000;
 	struct tracedata *data = malloc(sizeof(*data));
+	if(!data) logea(__FILE__, __LINE__, NULL);
 	data->prober = prober;
 	data->dst = req->dst;
 	data->ttl = req->ttl;
@@ -253,7 +256,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		char *fmt = "%s -i %s -p '%s' -d %s -t %d -l remaprt.%s.%s.log > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
-		chars = snprintf(data->outfile, 8192, fmt, prober->remaprt_path, prober->iface, req->hopstr, addr, req->ttl, req->timestr, addr, data->outfile);
+		chars = snprintf(data->cmdline, 8192, fmt, prober->remaprt_path, prober->iface, req->hopstr, addr, req->ttl, req->timestr, addr, data->outfile);
 		if(chars >= CMDLINE_LEN) {
 			logd(LOG_FATAL, "%s: remaprt cmd too long\n",__func__);
 			logd(LOG_FATAL, "%s: trying paristr\n", __func__);
@@ -265,6 +268,8 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 	if(data->cmdline == NULL) {
 		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr", req->timestr, addr);
 		char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		data->cmdline = malloc(CMDLINE_LEN);
+		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt, prober->paristr_path, addr, data->outfile);
 		if(chars >= CMDLINE_LEN) {
 			logea(__FILE__, __LINE__, "paristr cmdline too long\n");
