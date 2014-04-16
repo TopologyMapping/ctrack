@@ -164,6 +164,7 @@ void opts_destroy(struct opts *opts)
 	if(opts->output_pfx) free(opts->output_pfx);
 	if(opts->newpath_post) free(opts->newpath_post);
 	if(opts->paristr_path) free(opts->paristr_path);
+	if(opts->remaprt_path) free(opts->remaprt_path);
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);
 	if(opts->iface) free(opts->iface);
