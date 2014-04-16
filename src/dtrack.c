@@ -266,7 +266,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		struct ifinfo *info;
 		struct iface *iff;
 		info = map_find(dt->iface2info, ciff, (const void **)&iff);
-		if(ciff == NULL || timespec_cmp(info->tstamp,
+		if(iffmin == NULL || timespec_cmp(info->tstamp,
 						iiffmin->tstamp) < 0) {
 			iffmin = iff;
 			iiffmin = info;
@@ -414,6 +414,7 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, uint32_t dst, /* {{{ */
 		} else {
 			char *hopstr = path_tohopstr(p);
 			req = prober_request_create(dst, ttl, timestr, hopstr);
+			free(hopstr);
 		}
 	}
 
