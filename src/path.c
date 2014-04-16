@@ -138,6 +138,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 
 	r = sscanf(buf, "%79s %79s %ld %9127s\n", src, dst, &tvsec, hstr);
 	if(r < 4) goto out_ifaces;
+	hstr[9127] = '\0';
 	p->tstamp.tv_sec = (time_t)tvsec;
 	if(!inet_pton(AF_INET, src, &p->src)) goto out_ifaces;
 	if(!inet_pton(AF_INET, dst, &p->dst)) goto out_ifaces;
