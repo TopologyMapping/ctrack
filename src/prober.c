@@ -32,10 +32,11 @@ struct prober {
 
 struct tracedata {
 	struct prober *prober;
+	int tool;
 	char *cmdline;
 	char *outfile;
 	uint32_t dst;
-	int ttl;
+	uint8_t ttl;
 };
 
 static void prober_probe_reply(struct confirm_query *q);
@@ -44,7 +45,7 @@ static void * prober_remap_thread(void *vdata);
 static char * prober_read_file(const char *fn);
 
 static struct tracedata * prober_tracedata_create(struct prober *prober,
-		const struct probereq *req);
+		int tool, const struct probereq *req);
 static void prober_tracedata_destroy(struct tracedata *data);
 
 /*****************************************************************************
@@ -91,23 +92,24 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
 
 void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 {
-	struct tracedata *data = prober_tracedata_create(p, req);
-
+	struct tracedata *data;
 	pthread_t tracer;
-	if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
-		goto out_tdata;
+	if(PROBER_REMAP_REMAPRT & req->request) {
+		data = prober_tracedata_create(p, PROBER_REMAP_REMAPRT, req);
+		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
+			logea(__FILE__, __LINE__, NULL);
+		}
+		p->refcnt++;
+		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
-	p->refcnt++;
-
-	if(pthread_detach(tracer)) goto out;
-
-	return;
-
-	out_tdata:
-	loge(LOG_FATAL, __FILE__, __LINE__);
-	prober_tracedata_destroy(data);
-	out:
-	loge(LOG_FATAL, __FILE__, __LINE__);
+	if(PROBER_REMAP_PARISTR & req->request) {
+		data = prober_tracedata_create(p, PROBER_REMAP_PARISTR, req);
+		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
+			logea(__FILE__, __LINE__, NULL);
+		}
+		p->refcnt++;
+		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
+	}
 } /* }}} */
 
 static void prober_probe_reply(struct confirm_query *q) /* {{{ */
@@ -156,7 +158,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
 
-	data->prober->trace_cb(buf, data->dst, data->ttl,
+	data->prober->trace_cb(buf, data->dst, data->tool,
 			data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
@@ -200,20 +202,21 @@ static char * prober_read_file(const char *fn)/*{{{*/
 /*****************************************************************************
  * probereq implementations
  ****************************************************************************/
-struct probereq * prober_request_create(uint32_t dst, int ttl, /*{{{*/
-		const char *timestr, const char *hopstr)
+struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
+		uint8_t ttl, const char *timestr, const char *hopstr)
 {
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);
+	req->request = request;
+	req->pending = request;
 	req->dst = dst;
-	assert(ttl == PROBER_PARIS_RETRACE_TTL || (ttl >= 0 || ttl <= 32));
-	assert(ttl == PROBER_PARIS_RETRACE_TTL || hopstr != NULL);
-	assert(ttl != PROBER_PARIS_RETRACE_TTL || hopstr == NULL);
+	assert(ttl < 64);
 	req->ttl = ttl;
 	req->timestr = strdup(timestr);
 	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
 	req->hopstr = NULL;
 	if(hopstr) {
+		assert(PROBER_REMAP_REMAPRT & request);
 		req->hopstr = strdup(hopstr);
 		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
 	}
@@ -227,17 +230,24 @@ void prober_request_destroy(struct probereq *req)/*{{{*/
 	free(req);
 }/*}}}*/
 
+int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
+{
+	struct probereq *r1 = (struct probereq *)vr1;
+	struct probereq *r2 = (struct probereq *)vr2;
+	return (r1->dst > r2->dst) - (r1->dst < r2->dst);
+}/*}}}*/
 
 /*****************************************************************************
  * tracedata implementations
  ****************************************************************************/
 static struct tracedata * prober_tracedata_create( /*{{{*/
-		struct prober *prober, const struct probereq *req)
+		struct prober *prober, int tool, const struct probereq *req)
 {
-	const int CMDLINE_LEN = 8000;
+	const int CMDLINE_LEN = 24000;
 	struct tracedata *data = malloc(sizeof(*data));
 	if(!data) logea(__FILE__, __LINE__, NULL);
 	data->prober = prober;
+	data->tool = tool;
 	data->dst = req->dst;
 	data->ttl = req->ttl;
 	data->cmdline = NULL;
@@ -245,35 +255,44 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 	if(!data->outfile) logea(__FILE__, __LINE__, NULL);
 
 	char *filefmt = "run.%s.%s.%s.out";
-	char addr[INET_ADDRSTRLEN] = "addr";
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &(req->dst), addr, INET_ADDRSTRLEN);
 
 	int chars;
-	if(req->ttl != PROBER_PARIS_RETRACE_TTL) {
-		assert(req->hopstr != NULL);
-		snprintf(data->outfile, CMDLINE_LEN, filefmt, "remaprt", req->timestr, addr);
 
-		char *fmt = "%s -i %s -p '%s' -d %s -t %d -l remaprt.%s.%s.log > %s";
+	switch(tool) {
+	case PROBER_REMAP_REMAPRT: {
+		snprintf(data->outfile, CMDLINE_LEN, filefmt, "remaprt",
+				req->timestr, addr);
+
+		assert(req->hopstr != NULL);
+		char *fmt = "%s -i %s -p '%s' -d %s -t %d "
+				"-l remaprt.%s.%s.log > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
-		chars = snprintf(data->cmdline, 8192, fmt, prober->remaprt_path, prober->iface, req->hopstr, addr, req->ttl, req->timestr, addr, data->outfile);
-		if(chars >= CMDLINE_LEN) {
-			logd(LOG_FATAL, "%s: remaprt cmd too long\n",__func__);
-			logd(LOG_FATAL, "%s: trying paristr\n", __func__);
-			free(data->cmdline);
-			data->cmdline = NULL;
-		}
+		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
+				prober->remaprt_path, prober->iface,
+				req->hopstr, addr, req->ttl, req->timestr,
+				addr, data->outfile);
+		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
+		break;
 	}
+	case PROBER_REMAP_PARISTR: {
+		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr",
+				req->timestr, addr);
 
-	if(data->cmdline == NULL) {
-		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr", req->timestr, addr);
 		char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
-		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt, prober->paristr_path, addr, data->outfile);
-		if(chars >= CMDLINE_LEN) {
-			logea(__FILE__, __LINE__, "paristr cmdline too long\n");
-		}
+		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
+				prober->paristr_path, addr, data->outfile);
+		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
+		break;
+	}
+	default: {
+		logea(__FILE__, __LINE__, NULL);
+		break;
+	}
 	}
 
 	assert(data->cmdline);

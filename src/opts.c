@@ -7,6 +7,7 @@
 
 #include "log.h"
 #include "opts.h"
+#include "prober.h"
 
 /*****************************************************************************
  * static declarations
@@ -23,7 +24,7 @@ void opts_usage(int argc, char **argv)
 {
 printf("usage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
-printf("       [-a INT] [-C PATH] [-o PREFIX [-P] [-R PERIOD]] ");
+printf("       [-a INT] [-C PATH] [-T TOOLS] [-o PREFIX [-P] [-R PERIOD]] ");
 printf("[-A PERIOD] [-t]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
@@ -32,6 +33,7 @@ printf("\t-i DEV\t\tuse network DEV (e.g., eth0).\n");
 printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
 printf("\t-m SECS\t\tminimum probing period in a path (seconds).\n");
 printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
+printf("\t-T TOOLS\t\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
@@ -48,7 +50,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:s:S:p:r:C:o:PR:t";
+	char *optstring = "d:i:l:m:M:T:s:S:p:r:C:o:PR:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -58,6 +60,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->probing_budget = 0;
 	opts->min_probe_period = 0;
 	opts->max_probe_period = 0;
+	opts->remap_tools = PROBER_REMAP_REMAPRT;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
 	opts->paristr_path = NULL;
@@ -91,6 +94,22 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period = atoi(optarg);
 			if(opts->max_probe_period <= 0) goto out_eval;
 			break;
+		case 'T':
+			switch(atoi(optarg)) {
+			case 0:
+				opts->remap_tools = PROBER_REMAP_REMAPRT;
+				break;
+			case 1:
+				opts->remap_tools = PROBER_REMAP_PARISTR;
+				break;
+			case 2:
+				opts->remap_tools = PROBER_REMAP_REMAPRT |
+						PROBER_REMAP_PARISTR;
+				break;
+			default:
+				goto out_eval;
+			}
+			break;
 		case 's':
 			opts->nn4_fn = strdup(optarg);
 			if(!opts->nn4_fn) logea(__FILE__, __LINE__, NULL);
@@ -101,12 +120,12 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'p':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->paristr_path = strdup(optarg);
-			if(!opts->paristr_path) logea(__FILE__, __LINE__, NULL);
+			if(!opts->paristr_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'r':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->remaprt_path = strdup(optarg);
-			if(!opts->remaprt_path) logea(__FILE__, __LINE__, NULL);
+			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'a':
 			opts->num_path_aliases = atoi(optarg);
@@ -114,7 +133,7 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'C':
 			opts->newpath_post = strdup(optarg);
-			if(!opts->newpath_post) logea(__FILE__, __LINE__, NULL);
+			if(!opts->newpath_post) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'o':
 			opts->output_pfx = strdup(optarg);

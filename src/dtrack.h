@@ -21,6 +21,7 @@ struct dtrack {
 	double budget;
 	int minperiod;
 	int maxperiod;
+	int tools;
 	uint32_t flags;
 
 	/* state: */

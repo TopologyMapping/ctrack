@@ -9,10 +9,17 @@
 struct prober;
 
 struct probereq {
+	int request;
+	int pending;
 	uint32_t dst;
-	int ttl;
+	uint8_t ttl;
 	char *timestr;
 	char *hopstr; /* remap-specific: */
+};
+
+enum remapper {
+	PROBER_REMAP_REMAPRT = 1,
+	PROBER_REMAP_PARISTR = 2
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
@@ -45,7 +52,8 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
 void prober_remap(struct prober *p, const struct probereq *req);
 
 /* this function duplicates timestr */
-struct probereq * prober_request_create(uint32_t dst, int ttl,
+struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
 		const char *timestr, const char *hopstr);
 void prober_request_destroy(struct probereq *req);
+int prober_request_cmp_dst(const void *r1, const void *r2, void *dummy);
 #endif

@@ -19,6 +19,8 @@ struct opts {
 	int min_probe_period;
 	/* maximum path inter-probing period, in seconds (-M) */
 	int max_probe_period;
+	/* remapping tools to use (-T) */
+	int remap_tools;
 	/* file containing path stability history for NN4 (-s) */
 	char *nn4_fn;
 	/* prediction horizon used in nn4fn (-S) */

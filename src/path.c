@@ -177,14 +177,10 @@ struct path * path_create_str_safe(const char *buf, uint32_t dst) /* {{{ */
 	if(p) return p;
 	char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
 	char aux[1024];
-	char addr[INET_ADDRSTRLEN];
-	if(!inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN)) goto out;
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
 	sprintf(aux, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	return path_create_str(aux);
-
-	out:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	return NULL;
 } /* }}} */
 
 void path_destroy(struct path *p) /* {{{ */
