@@ -230,6 +230,11 @@ void prober_request_destroy(struct probereq *req)/*{{{*/
 	free(req);
 }/*}}}*/
 
+void prober_request_destroy_map(void *key, void *value, void *dummy)/*{{{*/
+{
+	prober_request_destroy((struct probereq *)value);
+}/*}}}*/
+
 int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
 {
 	struct probereq *r1 = (struct probereq *)vr1;
@@ -267,13 +272,12 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 
 		assert(req->hopstr != NULL);
 		char *fmt = "%s -i %s -p '%s' -d %s -t %d "
-				"-l remaprt.%s.%s.log > %s";
+				"-l remaprt.log.txt > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->remaprt_path, prober->iface,
-				req->hopstr, addr, req->ttl, req->timestr,
-				addr, data->outfile);
+				req->hopstr, addr, req->ttl, data->outfile);
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}

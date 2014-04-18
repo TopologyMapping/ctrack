@@ -55,5 +55,6 @@ void prober_remap(struct prober *p, const struct probereq *req);
 struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
 		const char *timestr, const char *hopstr);
 void prober_request_destroy(struct probereq *req);
+void prober_request_destroy_map(void *key, void *value, void *dummy);
 int prober_request_cmp_dst(const void *r1, const void *r2, void *dummy);
 #endif

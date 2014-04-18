@@ -31,9 +31,9 @@ struct dtrack {
 	int pending_probes;
 
 	/* remapping queues: */
-	struct pavl_table *retrace_all;
+	struct pavl_map *retrace_all;
 	struct dlist *retrace_fifo;
-	struct pavl_table *retrace_curr;
+	struct pavl_map *retrace_curr;
 
 	/* topology data: */
 	struct pavl_map *dst2path;
