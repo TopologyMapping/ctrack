@@ -58,7 +58,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(opts->iface);
+	prober->confirm = confirm_create(opts->iface, opts->icmpid);
 	prober->paristr_path = strdup(opts->paristr_path);
 	prober->remaprt_path = strdup(opts->remaprt_path);
 	prober->iface = strdup(opts->iface);

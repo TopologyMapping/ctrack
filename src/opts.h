@@ -31,6 +31,8 @@ struct opts {
 	char *paristr_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
+	/* icmp id used in detection probes (-x) */
+	uint16_t icmpid;
 	/* http path to post new paths (-C) */
 	char *newpath_post;
 	/* prefix for output file names (-o); paths, probes, and rates */

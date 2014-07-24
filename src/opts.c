@@ -38,6 +38,7 @@ printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
+printf("\t-x ID\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o PREFIX\tprefix for output file names.\n");
@@ -50,7 +51,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:T:s:S:p:r:C:o:PR:t";
+	char *optstring = "d:i:l:m:M:T:s:S:p:r:x:C:o:PR:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -127,6 +128,12 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->remaprt_path = strdup(optarg);
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
+		case 'x': {
+			int icmpid = atoi(optarg);
+			if(icmpid == 0 || icmpid > UINT16_MAX) goto out_eval;
+			opts->icmpid = (uint16_t)icmpid;
+			break;
+		}
 		case 'a':
 			opts->num_path_aliases = atoi(optarg);
 			if(opts->num_path_aliases <= 0) goto out_eval;

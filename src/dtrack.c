@@ -311,6 +311,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		uint32_t answer_ip, void *vtrack)
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
+	ttl--; /* arrays start counting from zero, routers at 1 */
 
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
@@ -320,10 +321,9 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	char *timestr = dtrack_ident_str();
 	int status = DTRACK_PROBE_STATUS_MATCH;
-	if(path_check_change(p, ttl-1, flowid, answer_ip)) {
-		/* -1 because arrays start counting from zero, routers at 1 */
+	if(path_check_change(p, ttl, flowid, answer_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
-		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl-1, timestr);
+		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr);
 	}
 	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
 	dt->pending_probes--;
@@ -409,11 +409,11 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	struct probereq *req;
 	if(tools == PROBER_REMAP_PARISTR || path_length(p) <= 4) {
 		req = prober_request_create(PROBER_REMAP_PARISTR,
-				dst, ttl, timestr, NULL);
+				dst, ttl+1 /*ignored*/, timestr, NULL);
 	} else {
 		assert(PROBER_REMAP_REMAPRT & tools);
 		char *hopstr = path_tohopstr(p);
-		req = prober_request_create(tools, dst, ttl, timestr, hopstr);
+		req = prober_request_create(tools, dst, ttl+1, timestr, hopstr);
 		free(hopstr);
 	}
 

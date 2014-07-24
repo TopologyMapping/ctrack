@@ -33,7 +33,7 @@ struct demux {
 	unsigned int readidx;
 	unsigned int writeidx;
 	unsigned int usedbuf;
-	struct packet packets[DEMUX_BUFSZ];		
+	struct packet packets[DEMUX_BUFSZ];
 
 	struct demux_listener *listeners;
 	pthread_mutex_t listenmut;
@@ -44,11 +44,13 @@ struct demux {
  * NULL-terminated array of sniffer structs or NULL on error. */
 static void * demux_thread(void *nothing);
 static struct sniffer ** demux_createcaps(const char *ifn, pcap_handler cb);
-static void demux_callback(unsigned char *vcap, 
+static void demux_callback(unsigned char *vcap,
 		const struct pcap_pkthdr *pkthdr, const unsigned char *pkt);
 static int demux_check_iface(const char *iface, pcap_if_t *pcapif);
 
 static void packet_fillheaders(struct packet *pkt);
+
+static void demux_mutex_unlock(void *vmutex);
 
 
 /*****************************************************************************
@@ -106,9 +108,7 @@ void demux_destroy(void) /* {{{ */
 		logd(LOG_DEBUG, "%s:%d: join(%s) ret(%p)\n", __FILE__,
 				__LINE__, strerror(errno), r);
 	}
-	/* demux->thread exits with the lock */
-	pthread_mutex_unlock(&demux->imut); 
-	
+
 	i = pthread_cond_destroy(&demux->read);
 	if(i) logd(LOG_DEBUG, "%s read %s\n", __func__, strerror(errno));
 	i = pthread_mutex_destroy(&demux->imut);
@@ -161,7 +161,7 @@ void demux_listener_del(demux_listener_fn cb, void *data) /* {{{ */
 		free(del);
 	} else {
 		curr = demux->listeners;
-		while(curr->next && (curr->next->cb != cb || 
+		while(curr->next && (curr->next->cb != cb ||
 				curr->next->data != data))
 			curr = curr->next;
 		if(curr->next) {
@@ -281,12 +281,14 @@ static void * demux_thread(void *nothing) /* {{{ */
 	pthread_mutex_lock(&demux->imut);
 	while(1) {
 		if(demux->usedbuf == 0) {
+			pthread_cleanup_push(demux_mutex_unlock,
+					&(demux->imut));
 			pthread_cond_wait(&demux->read, &demux->imut);
+			pthread_cleanup_pop(0);
 		}
 
 		worksize = demux->writeidx - demux->readidx;
 		worksize = (worksize + DEMUX_BUFSZ) % DEMUX_BUFSZ;
-		pthread_mutex_unlock(&demux->imut);
 
 		pthread_mutex_lock(&demux->listenmut);
 		for(i = 0; i < worksize; i++) {
@@ -301,10 +303,10 @@ static void * demux_thread(void *nothing) /* {{{ */
 		}
 		pthread_mutex_unlock(&demux->listenmut);
 
-		pthread_mutex_lock(&demux->imut);
 		demux->readidx = (demux->readidx + worksize) % DEMUX_BUFSZ;
 		demux->usedbuf -= worksize;
 	}
+	pthread_mutex_unlock(&demux->imut);
 	pthread_exit(NULL);
 } /* }}} */
 
@@ -378,4 +380,9 @@ static void packet_fillheaders(struct packet *pkt) /* {{{ */
 		logd(5, "%s unknown ip proto\n", __func__);
 		break;
 	}
+} /* }}} */
+
+static void demux_mutex_unlock(void *vmutex) /* {{{ */
+{
+	pthread_mutex_unlock((pthread_mutex_t *)vmutex);
 } /* }}} */
