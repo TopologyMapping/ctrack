@@ -19,6 +19,9 @@ struct dtrack {
 	uint32_t *dstlist;
 	int dstcnt;
 	double budget;
+	double budgetfull;
+	double budgetfix;
+	int budgetctrl;
 	int minperiod;
 	int maxperiod;
 	int tools;
@@ -44,6 +47,7 @@ struct dtrack {
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
+	struct rmpcost *rmpcost;
 	
 	/* output: */
 	char *newpath_post;

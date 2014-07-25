@@ -26,6 +26,7 @@ struct prober {
 	struct confirm *confirm;
 	char *paristr_path;
 	char *remaprt_path;
+	uint16_t remaprt_icmpid;
 	char *iface;
 	int refcnt;
 };
@@ -42,7 +43,7 @@ struct tracedata {
 static void prober_probe_reply(struct confirm_query *q);
 static void * prober_trace_thread(void *vdata);
 static void * prober_remap_thread(void *vdata);
-static char * prober_read_file(const char *fn);
+static char * prober_read_file(const char *fn, int *nprobes);
 
 static struct tracedata * prober_tracedata_create(struct prober *prober,
 		int tool, const struct probereq *req);
@@ -61,6 +62,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->confirm = confirm_create(opts->iface, opts->icmpid);
 	prober->paristr_path = strdup(opts->paristr_path);
 	prober->remaprt_path = strdup(opts->remaprt_path);
+	prober->remaprt_icmpid = opts->icmpid;
 	prober->iface = strdup(opts->iface);
 
 	if(!prober->paristr_path) logea(__FILE__, __LINE__, NULL);
@@ -133,6 +135,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 {
 	struct tracedata *data = (struct tracedata *)vdata;
 	char *buf = NULL;
+	int nprobes = 0;
 
 	logd(LOG_INFO, "%s starting remap\n", __func__);
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
@@ -142,7 +145,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		if(status == -1 || !WIFEXITED(status)) continue;
 		if(WEXITSTATUS(status) != EXIT_SUCCESS) continue;
 		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
-		buf = prober_read_file(data->outfile);
+		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
 	}
 
@@ -158,7 +161,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
 
-	data->prober->trace_cb(buf, data->dst, data->tool,
+	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,
 			data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
@@ -167,7 +170,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	pthread_exit((void *)0);
 } /* }}} */
 
-static char * prober_read_file(const char *fn)/*{{{*/
+static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
 {
 	int fd = open(fn, O_RDONLY);
 	if(fd == -1) goto out;
@@ -181,9 +184,21 @@ static char * prober_read_file(const char *fn)/*{{{*/
 	buf[size] = '\0';
 	if(size != read(fd, buf, size)) goto out_freebuf;
 
+	char *token = strchr(buf, ' ');
+	if(!token) goto out_freebuf;
+	*token = '\0';
+	token++;
+
+	char *pathstr = malloc(size+1);
+	if(!pathstr) logea(__FILE__, __LINE__, NULL);
+	strncpy(pathstr, token, size);
+
+	*nprobes = atoi(buf);
+	free(buf);
+
 	close(fd);
 	unlink(fn);
-	return buf;
+	return pathstr;
 
 	out_freebuf:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
@@ -220,6 +235,7 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 		req->hopstr = strdup(hopstr);
 		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
 	}
+	req->data = NULL;
 	return req;
 }/*}}}*/
 
@@ -271,13 +287,14 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 				req->timestr, addr);
 
 		assert(req->hopstr != NULL);
-		char *fmt = "%s -i %s -p '%s' -d %s -t %d "
+		char *fmt = "%s -i %s -p '%s' -d %s -t %d -x %d "
 				"-l remaprt.log.txt > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->remaprt_path, prober->iface,
-				req->hopstr, addr, req->ttl, data->outfile);
+				req->hopstr, addr, req->ttl,
+				prober->remaprt_icmpid, data->outfile);
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}

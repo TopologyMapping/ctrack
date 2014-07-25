@@ -5,9 +5,10 @@
 
 #include <arpa/inet.h>
 
+#include "prober.h"
+#include "timespec.h"
 #include "log.h"
 #include "opts.h"
-#include "prober.h"
 
 /*****************************************************************************
  * static declarations
@@ -31,27 +32,29 @@ printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
 printf("\t-i DEV\t\tuse network DEV (e.g., eth0).\n");
 printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
-printf("\t-m SECS\t\tminimum probing period in a path (seconds).\n");
-printf("\t-M SECS\t\tmaximum probing period in a path (seconds).\n");
-printf("\t-T TOOLS\t\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
+printf("\t-L\t\tinclude remapping costs in probing budget [default=false]\n");
+printf("\t-m SECS\t\tprobe paths at most every SECS.\n");
+printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
+printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
-printf("\t-x ID\tICMP ID used in detection probes.\n");
+printf("\t-x ID\t\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o PREFIX\tprefix for output file names.\n");
 printf("\t-P\t\tdump results for each probe sent.\n");
 printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
+printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:m:M:T:s:S:p:r:x:C:o:PR:t";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:t";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -59,6 +62,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->dstcnt = 0;
 	opts->iface = NULL;
 	opts->probing_budget = 0;
+	opts->budget_control = 0;
 	opts->min_probe_period = 0;
 	opts->max_probe_period = 0;
 	opts->remap_tools = PROBER_REMAP_REMAPRT;
@@ -72,6 +76,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
+	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->skip_tracking = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
@@ -86,6 +91,9 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'l':
 			opts->probing_budget = atof(optarg);
 			if(opts->probing_budget <= 0) goto out_eval;
+			break;
+		case 'L':
+			opts->budget_control = 1;
 			break;
 		case 'm':
 			opts->min_probe_period = atoi(optarg);
@@ -156,6 +164,10 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'A':
 			opts->realloc_period = atoi(optarg);
 			if(opts->realloc_period <= 1) goto out_eval;
+			break;
+		case 'H':
+			if(atof(optarg) < 60) goto out_eval;
+			timespec_fromdouble(atof(optarg), &opts->rmpcost_hist);
 			break;
 		case 't':
 			opts->skip_tracking = 1;

@@ -7,8 +7,10 @@
 #include <string.h>
 #include <assert.h>
 #include <arpa/inet.h>
+#include <math.h>
 #include <pthread.h>
 
+#include "rmpcost.h"
 #include "log.h"
 #include "path.h"
 #include "dtrack.h"
@@ -41,13 +43,18 @@ static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack);
-static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, void *vt);
+static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, int nprobes,
+		void *vt);
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np,
 		const char *timestr, const char *type);
 static void dtrack_store_probe(const struct dtrack *dt,
 		const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, int status, const char *timestr);
+
+static void dtrack_budget_remap_start(struct dtrack *dt, struct probereq *req);
+static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
+		int nprobes);
 
 static char * dtrack_ident_str(void);
 
@@ -64,6 +71,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	memcpy(dt->dstlist, opts->dstlist, opts->dstcnt*sizeof(uint32_t));
 	dt->dstcnt = opts->dstcnt;
 	dt->budget = opts->probing_budget;
+	dt->budgetfull = opts->probing_budget;
+	dt->budgetctrl = opts->budget_control;
+	dt->budgetfix = 0;
 	dt->minperiod = opts->min_probe_period;
 	dt->maxperiod = opts->max_probe_period;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
@@ -92,6 +102,8 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	if(!dt->prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
+	dt->rmpcost = rmpcost_create(opts->rmpcost_hist);
+	if(!dt->rmpcost) goto out_seq;
 
 	dt->newpath_post = NULL;
 	if(opts->newpath_post) {
@@ -140,6 +152,8 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 			nanosleep(&ten_seconds, NULL);
 		}
 	}
+	dt->budgetfix = 0;
+	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
@@ -152,6 +166,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	out_newpath:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(dt->newpath_post) free(dt->newpath_post);
+	rmpcost_destroy(dt->rmpcost);
+	out_seq:
+	loge(LOG_DEBUG, __FILE__, __LINE__);
 	seq_destroy(dt->seq);
 	out_prober:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
@@ -225,9 +242,7 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 			dtrack_probe_dst(dt, dst);
 		}
 
-		pthread_mutex_unlock(&dt->mutex);
 		dtrack_sleep(dt);
-		pthread_mutex_lock(&dt->mutex);
 	}
 
 	{
@@ -292,19 +307,43 @@ static void dtrack_sleep(struct dtrack *dt) /* {{{ */
 {
 	struct timespec now;
 	struct timespec aux;
-	clock_gettime(CLOCK_REALTIME, &now);
-	timespec_fromdouble(1.0/dt->budget, &aux);
+	if(dt->budgetctrl && dt->budgetfix > 1) {
+		dt->budgetfix--;
+		logd(LOG_INFO, "%s: issuing surplus probe; budgetfix %.3f\n",
+				__func__, dt->budgetfix);
+		return;
+	}
+	while(dt->budgetctrl && dt->budgetfix < -1) {
+		dt->budgetfix++;
+		logd(LOG_INFO, "%s: paying off budget debt; budgetfix %.3f\n",
+				__func__, dt->budgetfix);
+		timespec_fromdouble(1.0/dt->budget, &aux);
+		timespec_add(dt->tstamp, aux, &dt->tstamp);
+		clock_gettime(CLOCK_REALTIME, &now);
+		if(timespec_cmp(dt->tstamp, now) <= 0) continue;
+		timespec_sub(dt->tstamp, now, &aux);
+		pthread_mutex_unlock(&dt->mutex);
+		logd(LOG_EXTRA, "%s:%d: sleeping\n", __FILE__, __LINE__);
+		timespec_logl(LOG_EXTRA, aux);
+		nanosleep(&aux, NULL);
+		pthread_mutex_lock(&dt->mutex);
+	}
+
+	double budget = dt->budgetctrl ? dt->budget : dt->budgetfull;
+	timespec_fromdouble(1.0/budget, &aux);
 	timespec_add(dt->tstamp, aux, &dt->tstamp);
+	clock_gettime(CLOCK_REALTIME, &now);
 	if(timespec_cmp(dt->tstamp, now) <= 0) {
 		logd(LOG_WARN, "%s:%d: late probe.\n", __FILE__, __LINE__);
 		return;
 	}
 	timespec_sub(dt->tstamp, now, &aux);
 
+	pthread_mutex_unlock(&dt->mutex);
 	logd(LOG_EXTRA, "%s:%d: sleeping\n", __FILE__, __LINE__);
 	timespec_logl(LOG_EXTRA, aux);
-
 	nanosleep(&aux, NULL);
+	pthread_mutex_lock(&dt->mutex);
 } /* }}} */
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
@@ -340,7 +379,8 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
 } /* }}} */
 
-static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, void *vt)/*{{{*/
+static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
+		int nprobes, void *vt)
 {
 	struct dtrack *dt = (struct dtrack *)vt;
 
@@ -366,6 +406,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, void *vt)/*{{{*/
 	if((req->request & PROBER_REMAP_PARISTR) &&
 			(tool != PROBER_REMAP_PARISTR)) goto out;
 	/* ignoring remaprt; wait for paristr */
+	/* XXX we do not account the remapping cost of remaprt if
+	 * paristr is being run as well. */
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
 	assert(oldpath || tool == PROBER_REMAP_PARISTR); /* first run */
@@ -382,6 +424,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, void *vt)/*{{{*/
 
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 	dtrack_check_update_rates(dt);
+	dtrack_budget_remap_end(dt, req, nprobes);
 
 	dtrack_retrace_next(dt);
 
@@ -422,7 +465,6 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	dtrack_retrace_next(dt);
 
 	out:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
 	pthread_mutex_unlock(&dt->mutex);
 } /* }}} */
 
@@ -432,10 +474,43 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 	if(map_count(dt->retrace_curr) >= DTRACK_PARISTR_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
+	dtrack_budget_remap_start(dt, req);
 	map_assert_insert(dt->retrace_curr, &(req->dst), req);
 	prober_remap(dt->prober, req);
 	return;
 } /* }}} */
+
+static void dtrack_budget_remap_start(struct dtrack *dt,/*{{{*/
+		struct probereq *req)
+{
+	struct rmpdata *rd = malloc(sizeof(struct rmpdata));
+	if(!rd) logea(__FILE__, __LINE__, NULL);
+	req->data = rd;
+	clock_gettime(CLOCK_REALTIME, &rd->start);
+	rd->rate = rmpcost_rate(dt->rmpcost);
+	rd->nprobes = 0;
+	timespec_fromdouble(0.0, &rd->end);
+	dt->budget -= rd->rate;
+	dt->budgetfix -= timespec_sub_double(dt->tstamp, rd->start) * rd->rate;
+}/*}}}*/
+
+static void dtrack_budget_remap_end(struct dtrack *dt,/*{{{*/
+		struct probereq *req, int nprobes)
+{
+	/* must have dt->mutex locked */
+	struct rmpdata *rd = req->data;
+	clock_gettime(CLOCK_REALTIME, &rd->end);
+	rd->nprobes = nprobes;
+	rmpcost_add(dt->rmpcost, rd);
+	double savings = timespec_sub_double(rd->end, rd->start) * rd->rate;
+	dt->budgetfix += savings - (double)nprobes;
+	dt->budgetfix += timespec_sub_double(dt->tstamp, rd->end) * rd->rate;
+	dt->budget += rd->rate;
+	logd(LOG_INFO, "%s: saved %.3f probes (rate %.3f), used %d\n",
+			__func__, savings, rd->rate, nprobes);
+	logd(LOG_INFO, "%s: budget %.3f budgetfix %.3f\n",
+			__func__, dt->budget, dt->budgetfix);
+}/*}}}*/
 
 static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 {

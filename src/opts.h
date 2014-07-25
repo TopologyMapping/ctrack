@@ -2,6 +2,7 @@
 #define __OPTS_H__
 
 #include <inttypes.h>
+#include <time.h>
 
 #define OPTS_MAX_DSTS (1<<16)
 #define OPTS_DST_LINELENGTH 96
@@ -15,6 +16,8 @@ struct opts {
 	char *iface;
 	/* probing budget, in probes per second (-l) */
 	double probing_budget;
+	/* control probing budget to cover detect and remapping costs (-L) */
+	int budget_control;
 	/* minimum path inter-probing period, in seconds (-m) */
 	int min_probe_period;
 	/* maximum path inter-probing period, in seconds (-M) */
@@ -43,6 +46,8 @@ struct opts {
 	int output_rates_period;
 	/* period at which to realloc probing rates (-A) */
 	int realloc_period;
+	/* history for computing average remapping cost (-H) */
+	struct timespec rmpcost_hist;
 	/* number of path aliases to store in database (-a) */
 	/* This is mainly to control overall memory utilization by ctrack. Each
 	 * path takes around 4KB to store. Note that this gets pretty hefty as
