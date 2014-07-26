@@ -488,9 +488,14 @@ static void dtrack_budget_remap_start(struct dtrack *dt,/*{{{*/
 	req->data = rd;
 	clock_gettime(CLOCK_REALTIME, &rd->start);
 	rd->rate = rmpcost_rate(dt->rmpcost);
+	/* minimum probing rate of once per minute so the main loop runs */
+	double maxrate = dt->budget - 0.017;
+	if(maxrate < 0) maxrate = 0;
+	rd->rate = (rd->rate > maxrate) ? maxrate : rd->rate;
 	rd->nprobes = 0;
 	timespec_fromdouble(0.0, &rd->end);
 	dt->budget -= rd->rate;
+	assert(dt->budget - 0.016 > 0);
 	dt->budgetfix -= timespec_sub_double(dt->tstamp, rd->start) * rd->rate;
 }/*}}}*/
 
@@ -506,6 +511,7 @@ static void dtrack_budget_remap_end(struct dtrack *dt,/*{{{*/
 	dt->budgetfix += savings - (double)nprobes;
 	dt->budgetfix += timespec_sub_double(dt->tstamp, rd->end) * rd->rate;
 	dt->budget += rd->rate;
+	if(dt->budget > dt->budgetfull) dt->budget = dt->budgetfull;
 	logd(LOG_INFO, "%s: saved %.3f probes (rate %.3f), used %d\n",
 			__func__, savings, rd->rate, nprobes);
 	logd(LOG_INFO, "%s: budget %.3f budgetfix %.3f\n",
