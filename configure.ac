@@ -1,0 +1,64 @@
+AC_INIT([ctrack], [1.0], [cunha@dcc.ufmg.br])
+AM_INIT_AUTOMAKE([foreign -Wall -Werror])
+
+AC_GNU_SOURCE
+
+AC_PROG_CC
+AC_PROG_CC_STDC
+AC_PROG_INSTALL
+AC_PROG_LN_S
+# AC_CHECK_PROGS([PARISEXEC], [paristr paris-traceroute], [:])
+# if test "$PARISEXEC" = :; then
+#	AC_MSG_ERROR([ctrack requires paris-traceroute])
+# fi
+# AC_DEFINE([PARIS_TRACEROUTE_EXEC], PARISEXEC, [paris-traceroute executable])
+
+AC_CHECK_LIB([pthread], [pthread_create], [], [exit 1;])
+AC_CHECK_LIB([pthread], [pthread_mutex_init], [], [exit 1;])
+AC_CHECK_LIB([pcap], [pcap_loop], [], [exit 1;])
+AC_CHECK_LIB([rt], [clock_gettime], [], [exit 1;])
+AC_CHECK_LIB([net], [libnet_init], [], [exit 1;])
+AC_CHECK_LIB([m], [exp], [], [exit 1;])
+
+AC_CHECK_LIB([nlopt], [nlopt_create], [
+		ctrack_LDADD="-Bstatic -lnlopt -Bdynamic"
+		AC_SUBST(ctrack_LDADD) 
+	], [exit 1;], [-lm])
+
+AC_ARG_ENABLE(libcurl,
+	[  --enable-libcurl    enable libcurl pushing of path changes],
+	[case "${enableval}" in
+	yes)
+		AC_CHECK_LIB([curl], [curl_easy_perform], [], [exit 1;])
+		libcurl=true ;;
+	no)
+		libcurl=false ;;
+	*)
+		AC_MSG_ERROR(bad value ${enableval} for --enable-libcurl) ;;
+	esac], [libcurl=false])
+
+AC_CHECK_HEADERS([stdlib.h stddef.h stdio.h string.h unistd.h], [], [exit 1;])
+AC_CHECK_HEADERS([math.h time.h pthread.h limits.h fcntl.h], [], [exit 1;])
+AC_CHECK_HEADERS([assert.h inttypes.h], [], [exit 1;])
+AC_CHECK_HEADERS([arpa/inet.h], [], [exit 1;])
+AC_CHECK_HEADERS([sys/resource.h], [], [exit 1;])
+AC_CHECK_HEADERS([libnet.h], [], [exit 1;])
+AC_CHECK_HEADERS([nlopt.h], [], [exit 1;])
+
+AC_CHECK_FUNCS([strchr strdup strerror], [], [exit 1;])
+AC_CHECK_FUNCS([clock_gettime gmtime_r], [], [exit 1;])
+AC_CHECK_FUNCS([memset], [], [exit 1;])
+
+AC_FUNC_MALLOC
+
+AC_TYPE_UINT8_T
+AC_TYPE_UINT16_T
+AC_TYPE_UINT32_T
+AC_TYPE_UINT64_T
+AC_TYPE_SIZE_T
+AC_TYPE_OFF_T
+
+AC_CONFIG_HEADERS([config.h])
+AC_CONFIG_FILES([Makefile src/Makefile tests/Makefile])
+
+AC_OUTPUT

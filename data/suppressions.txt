@@ -1,0 +1,31 @@
+{
+   pcap_compile_yylex_init
+   Memcheck:Leak
+   fun:malloc
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   fun:pcap_compile
+   fun:sniffer_openpcap_bpf
+   fun:sniffer_openpcap
+   fun:sniffer_create
+   fun:demux_createcaps
+   fun:demux_init
+}
+
+{
+   pcap_open_setsockopt
+   Memcheck:Param
+   socketcall.setsockopt(optval)
+   fun:setsockopt
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   obj:/usr/lib/x86_64-linux-gnu/libpcap.so.1.1.1
+   fun:sniffer_openpcap_bpf
+   fun:sniffer_openpcap
+   fun:sniffer_create
+   fun:demux_createcaps
+   fun:demux_init
+   fun:main
+}
