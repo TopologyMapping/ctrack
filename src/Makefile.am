@@ -4,6 +4,7 @@ ctrack_SOURCES = main.c log.c log.h opts.c opts.h pavl.c pavl.h map.c map.h \
 		 sniffer.h sniffer.c demux.c demux.h sender.c sender.h \
 		 confirm.c confirm.h prober.c prober.h \
 		 dlist.c dlist.h sw.c sw.h \
+		 rmpcost.c rmpcost.h \
 		 path.c path.h prevcalc.c prevcalc.h featcalc.c featcalc.h \
 		 nn4.c nn4.h alloc.c alloc.h curlpost.c curlpost.h \
 		 cyc.c cyc.h

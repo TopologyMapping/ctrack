@@ -39,7 +39,8 @@ test_features_SOURCES = test-features.c ../src/featcalc.c ../src/featcalc.h \
 
 test_nn4_SOURCES = test-nn4.c ../src/nn4.c ../src/nn4.h \
 		   ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h \
-		   ../src/opts.c ../src/opts.h
+		   ../src/opts.c ../src/opts.h \
+		   ../src/timespec.c ../src/timespec.h
 
 clean-local:
 	-rm -rf test-pac.log.*
