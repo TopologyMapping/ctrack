@@ -54,7 +54,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:t";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:tA:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
