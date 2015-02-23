@@ -142,8 +142,11 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 
 	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
 		int status = system(data->cmdline);
-		if(status == -1 || !WIFEXITED(status)) continue;
-		if(WEXITSTATUS(status) != EXIT_SUCCESS) continue;
+		if((status == -1) || (!WIFEXITED(status)) ||
+				(WEXITSTATUS(status) != EXIT_SUCCESS)) {
+			unlink(data->outfile);
+			continue;
+		}
 		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
 		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
