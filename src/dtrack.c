@@ -112,14 +112,14 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	}
 	dt->pathfd = NULL;
 	dt->probefd = NULL;
-	if(opts->output_pfx) {
-		char *pfx = malloc(strlen(opts->output_pfx) + 10);
+	if(opts->output_dir) {
+		char *pfx = malloc(strlen(opts->output_dir) + 10);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
-		sprintf(pfx, "%s/paths", opts->output_pfx);
+		sprintf(pfx, "%s/paths", opts->output_dir);
 		dt->pathfd = cyc_init_periodic(pfx, 300);
 		if(!dt->pathfd) logea(__FILE__, __LINE__, NULL);
 		if(opts->output_probes) {
-			sprintf(pfx, "%s/probes", opts->output_pfx);
+			sprintf(pfx, "%s/probes", opts->output_dir);
 			dt->probefd = cyc_init_periodic(pfx, 300);
 			if(!dt->probefd) logea(__FILE__, __LINE__, NULL);
 		}

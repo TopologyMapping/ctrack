@@ -39,7 +39,7 @@ struct opts {
 	/* http path to post new paths (-C) */
 	char *newpath_post;
 	/* prefix for output file names (-o); paths, probes, and rates */
-	char *output_pfx;
+	char *output_dir;
 	/* whether to dump results for each probe (-P) */
 	int output_probes;
 	/* period used to print allocated rates (-R), zero disables */

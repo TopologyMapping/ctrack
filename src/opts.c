@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #include <arpa/inet.h>
 
@@ -25,7 +26,7 @@ void opts_usage(int argc, char **argv)
 {
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
-printf("       [-a INT] [-C PATH] [-T TOOLS] [-o PREFIX [-P] [-R PERIOD]\n");
+printf("       [-a INT] [-C PATH] [-T TOOLS] [-o DIR [-P] [-R PERIOD]\n");
 printf("       [-A PERIOD] [-t] -L [-r PATH] [-x ID] [-H FLOAT] \n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
@@ -43,7 +44,7 @@ printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
-printf("\t-o PREFIX\tprefix for output file names.\n");
+printf("\t-o DIR\t\toutput directory.\n");
 printf("\t-P\t\tdump results for each probe sent.\n");
 printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
@@ -72,7 +73,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->remaprt_path = NULL;
 	opts->num_path_aliases = 10;
 	opts->newpath_post = NULL;
-	opts->output_pfx = NULL;
+	opts->output_dir = NULL;
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
@@ -80,6 +81,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->skip_tracking = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
+		struct stat statbuf;
 		switch(opt) {
 		case 'd':
 			if(read_dst_list(opts, optarg)) goto out_eval;
@@ -151,8 +153,10 @@ struct opts * opts_parse(int argc, char **argv)
 			if(!opts->newpath_post) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'o':
-			opts->output_pfx = strdup(optarg);
-			if(!opts->output_pfx) logea(__FILE__, __LINE__, NULL);
+			stat(optarg, &statbuf);
+			if(!S_ISDIR(statbuf.st_mode)) goto out_eval;
+			opts->output_dir = strdup(optarg);
+			if(!opts->output_dir) logea(__FILE__, __LINE__, NULL);
 			break;
 		case 'P':
 			opts->output_probes = 1;
@@ -199,7 +203,7 @@ struct opts * opts_parse(int argc, char **argv)
 
 void opts_destroy(struct opts *opts)
 {
-	if(opts->output_pfx) free(opts->output_pfx);
+	if(opts->output_dir) free(opts->output_dir);
 	if(opts->newpath_post) free(opts->newpath_post);
 	if(opts->paristr_path) free(opts->paristr_path);
 	if(opts->remaprt_path) free(opts->remaprt_path);

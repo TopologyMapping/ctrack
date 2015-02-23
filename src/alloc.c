@@ -61,10 +61,10 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 	alloc->dumpfd = NULL;
 	alloc->last_dump = 0;
 	alloc->dump_period = 0;
-	if(opts->output_pfx && opts->output_rates_period) {
-		char *pfx = malloc(strlen(opts->output_pfx) + 10);
+	if(opts->output_dir && opts->output_rates_period) {
+		char *pfx = malloc(strlen(opts->output_dir) + 10);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
-		sprintf(pfx, "%srates", opts->output_pfx);
+		sprintf(pfx, "%s/rates", opts->output_dir);
 		alloc->dumpfd = cyc_init_periodic(pfx,
 				opts->output_rates_period);
 		alloc->dump_period = opts->output_rates_period;
