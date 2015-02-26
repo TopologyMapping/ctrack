@@ -52,7 +52,7 @@ void test1(void) /* {{{ */
 	opts->nn4_prediction_horizon = nn4_data_horizon;
 	opts->paristr_path = NULL;
 	opts->newpath_post = NULL;
-	opts->output_pfx = NULL;
+	opts->output_dir = NULL;
 
 	struct nn4 *nn4 = nn4_create(opts);
 	free(opts);
