@@ -152,9 +152,8 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		if(buf) break;
 	}
 
-	out:
-	loge(LOG_FATAL, __FILE__, __LINE__);
 	if(!buf) {
+		loge(LOG_FATAL, __FILE__, __LINE__);
 		logd(LOG_DEBUG, "%s: no output\n", __func__);
 		char addr[INET_ADDRSTRLEN] = "0.0.0.0";
 		inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN);
