@@ -27,7 +27,7 @@ void opts_usage(int argc, char **argv)
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
 printf("       [-a INT] [-C PATH] [-T TOOLS] [-o DIR [-P] [-R PERIOD]\n");
-printf("       [-A PERIOD] [-t] -L [-r PATH] [-x ID] [-H FLOAT] \n");
+printf("       [-A PERIOD] [-t] -L [-r PATH] [-f PATH] [-x ID] [-H FLOAT] \n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -41,6 +41,7 @@ printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
+printf("\t-f PATH\t\tpath to the .lock file\n");
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
@@ -55,7 +56,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:tA:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:tA:f:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -137,6 +138,11 @@ struct opts * opts_parse(int argc, char **argv)
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->remaprt_path = strdup(optarg);
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
+			break;
+		case 'f':
+			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			opts->flock_file_path = strdup(optarg);
+			if(!opts->flock_file_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'x': {
 			int icmpid = atoi(optarg);

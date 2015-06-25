@@ -34,6 +34,12 @@ struct opts {
 	char *paristr_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
+	/* path to the .lock file (-f)
+	 * Only one instance of ctrack is supposed to run at a time. therefore,
+	 * its execution depends on the .lock file to be available for locking */
+	char *flock_file_path;
+	/* receives the return of flock path opening */
+	int flock_file;
 	/* icmp id used in detection probes (-x) */
 	uint16_t icmpid;
 	/* http path to post new paths (-C) */
