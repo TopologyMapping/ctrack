@@ -6,6 +6,8 @@
 #include <time.h>
 #include <arpa/inet.h>
 #include <sys/resource.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 #include "demux.h"
 #include "log.h"
@@ -29,6 +31,8 @@ void finish(int signal)
 	logd(5, "main: caught signal %d\n", signal);
 	dtrack_destroy(dt);
 	demux_destroy();
+	flock(opts->flock_file, LOCK_UN);
+	close(opts->flock_file);
 	opts_destroy(opts);
 	log_destroy();
 	exit(EXIT_SUCCESS);
@@ -68,14 +72,32 @@ int main(int argc, char **argv)
 	opts = opts_parse(argc, argv);
 	if(!opts) goto out_usage;
 
+	// flock_file = open(opts->lock_file, O_RDWR | O_CREAT);
+	opts->flock_file = open(opts->flock_file_path, O_RDWR | O_CREAT);
+	if (!opts->flock_file) {
+		loge(LOG_DEBUG, "*Error locking...", __LINE__);
+		goto out_opts;
+	}
+	if (flock(opts->flock_file, LOCK_EX | LOCK_NB)) goto out_file;
+	logd(5, "*	%s:%d: file locked successfully\n", __FILE__, __LINE__);
+	
+
+
 	logd(5, "%s:%d: initialization complete\n", __FILE__, __LINE__);
-	if(demux_init(opts->iface)) goto out_opts;
+	if(demux_init(opts->iface)) goto out_unlock;
 	dt = dtrack_create(opts);
-	if(!dt) goto out_opts;
+	if(!dt) goto out_demux;
 
 	wait_forever();
 	exit(EXIT_SUCCESS);
 
+
+	out_demux:
+	demux_destroy();	
+	out_unlock:
+	flock(opts->flock_file, LOCK_UN);
+	out_file:
+	close(opts->flock_file);
 	out_opts:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	opts_destroy(opts);	
