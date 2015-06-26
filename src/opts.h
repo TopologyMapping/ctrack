@@ -16,7 +16,7 @@ struct opts {
 	char *iface;
 	/* probing budget, in probes per second (-l) */
 	double probing_budget;
-	/* control probing budget to cover detect and remapping costs (-L) */
+	/* probing budget to cover detect and remapping costs (-L) */
 	int budget_control;
 	/* minimum path inter-probing period, in seconds (-m) */
 	int min_probe_period;
@@ -34,12 +34,10 @@ struct opts {
 	char *paristr_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
-	/* path to the .lock file (-f)
-	 * Only one instance of ctrack is supposed to run at a time. therefore,
-	 * its execution depends on the .lock file to be available for locking */
-	char *flock_file_path;
-	/* receives the return of flock path opening */
-	int flock_file;
+	/* path to the lock file (-f) */
+	char *lockfile_path;
+	/* lock file (-f, like above) */
+	int lockfile_fd;
 	/* icmp id used in detection probes (-x) */
 	uint16_t icmpid;
 	/* http path to post new paths (-C) */
@@ -55,9 +53,10 @@ struct opts {
 	/* history for computing average remapping cost (-H) */
 	struct timespec rmpcost_hist;
 	/* number of path aliases to store in database (-a) */
-	/* This is mainly to control overall memory utilization by ctrack. Each
-	 * path takes around 4KB to store. Note that this gets pretty hefty as
-	 * the number of destination increases. */
+	/* This is mainly to control overall memory utilization by
+	 * ctrack.  Each path takes around 4KB to store. Note that
+	 * this gets pretty hefty as the number of destination
+	 * increases. */
 	int num_path_aliases;
 };
 

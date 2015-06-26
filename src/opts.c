@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <assert.h>
 #include <sys/stat.h>
 
 #include <arpa/inet.h>
@@ -10,6 +11,8 @@
 #include "timespec.h"
 #include "log.h"
 #include "opts.h"
+
+#define DEFAULT_LOCKFILE "/tmp/ctrack.lock"
 
 /*****************************************************************************
  * static declarations
@@ -25,9 +28,10 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf("-s FILE -S SECS -p PATH\n");
-printf("       [-a INT] [-C PATH] [-T TOOLS] [-o DIR [-P] [-R PERIOD]\n");
-printf("       [-A PERIOD] [-t] -L [-r PATH] [-f PATH] [-x ID] [-H FLOAT] \n");
+printf("         -s FILE -S SECS -p PATH\n");
+printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
+printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
+printf("         [-H FLOAT] \n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -41,7 +45,7 @@ printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
-printf("\t-f PATH\t\tpath to the .lock file\n");
+printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
@@ -56,7 +60,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:x:C:o:PR:H:tA:f:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -72,6 +76,8 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->nn4_prediction_horizon = 0;
 	opts->paristr_path = NULL;
 	opts->remaprt_path = NULL;
+	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
+	opts->lockfile_fd = -1;
 	opts->num_path_aliases = 10;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
@@ -141,8 +147,10 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'f':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
-			opts->flock_file_path = strdup(optarg);
-			if(!opts->flock_file_path) logea(__FILE__, __LINE__,NULL);
+			assert(opts->lockfile_path);
+			free(opts->lockfile_path);
+			opts->lockfile_path = strdup(optarg);
+			if(!opts->lockfile_path) logea(__FILE__, __LINE__, NULL);
 			break;
 		case 'x': {
 			int icmpid = atoi(optarg);
