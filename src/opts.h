@@ -61,9 +61,9 @@ struct opts {
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
 
-    /* Forces DTrack remap all destinations that contains a hop
-     * recently changed. */
-    int simultaneous_remap;
+	/* Forces DTrack remap all destinations that contains a hop
+	 * recently changed. */
+	int simultaneous_remap;
 };
 
 /* prints command line parameter information. */

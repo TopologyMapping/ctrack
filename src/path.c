@@ -323,8 +323,8 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 
 int path_get_ttl(const struct path *p, uint32_t ip) /* {{{ */
 {
-    struct iface *iface_target = pavl_find(p->ifaces,&ip);
-    return iface_target != NULL ? iface_ttl(iface_target) : -1;
+	struct iface *iface_target = pavl_find(p->ifaces,&ip);
+	return iface_target != NULL ? iface_ttl(iface_target) : -1;
 } /* }}} */
 
 uint32_t path_dst(const struct path *p) { return p->dst; }
