@@ -63,7 +63,7 @@ printf("\t\t\ta hop that changed recently.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:G";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:F:G";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
