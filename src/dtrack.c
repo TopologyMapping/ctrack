@@ -79,6 +79,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
 	dt->flags = 0;
+	dt->simultaneous_remap = opts->simultaneous_remap;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
 	if(opts->homogeneous_rates) {
 		dt->flags |= DTRACK_FLAG_HOMOGENEOUS_RATES;
@@ -368,6 +369,29 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	if(path_check_change(p, ttl, flowid, answer_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
 		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr);
+        
+        /* Remap all paths that contain the answer_ip which caused the
+         * change in the path. */
+        if(dt->simultaneous_remap){
+            /* Enqueue all destinations that have the same hop. */
+            clock_t start = clock(); 
+            int ttl;
+            for(int i=0; i<dt->dstcnt; ++i) {
+                /* Skip the target destination. */
+                if(dt->dstlist[i] == dst) continue;
+                p = map_find(dt->dst2path, &dt->dstlist[i], NULL);
+                ttl = path_get_ttl(p,answer_ip);
+                /* If the path to the destination has the hop,
+                 * the ttl is not -1 and it must be retraced. */
+                if(ttl >= 0)
+                    dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[i],
+                        ttl, timestr);
+            }
+            clock_t end = clock();
+            double miliseconds = (((double)end - start)/CLOCKS_PER_SEC)*1000;
+            logd(LOG_INFO, "%s: time_to_check_changes=%.2lfms\n",
+                    __func__,miliseconds);
+        }
 	}
 	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
 	dt->pending_probes--;

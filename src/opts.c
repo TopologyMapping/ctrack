@@ -56,6 +56,8 @@ printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
+printf("\t-F\t\tForces DTrack remap all destinations that contains\n");
+printf("\t\t\ta hop that changed recently.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
@@ -88,10 +90,14 @@ struct opts * opts_parse(int argc, char **argv)
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
+    opts->simultaneous_remap = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		struct stat statbuf;
 		switch(opt) {
+        case 'F':
+            opts->simultaneous_remap = 1;
+            break;
 		case 'd':
 			if(read_dst_list(opts, optarg)) goto out_eval;
 			break;

@@ -27,7 +27,8 @@ struct dtrack {
 	int minperiod;
 	int maxperiod;
 	int tools;
-	uint32_t flags;
+	int simultaneous_remap;
+    uint32_t flags;
 
 	/* state: */
 	struct timespec tstamp;

@@ -64,4 +64,7 @@ void pathdb_alias(struct pathdb *db, struct path *p);
 /* this function will return how many aliases we've seen to a dst. */
 int pathdb_naliases(struct pathdb *db, uint32_t dst);
 
+/* This function returns the TTL of a 'ip' in the path 'p'. 
+ * Returns -1 if path 'p' does not contains 'ip'. */
+int path_get_ttl(const struct path *p, uint32_t ip);
 #endif
