@@ -63,7 +63,7 @@ struct opts {
 
 	/* Forces DTrack remap all destinations that contains a hop
 	 * recently changed. */
-	int simultaneous_remap;
+	int overlap_remap;
 };
 
 /* prints command line parameter information. */

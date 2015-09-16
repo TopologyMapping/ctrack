@@ -27,7 +27,7 @@ struct dtrack {
 	int minperiod;
 	int maxperiod;
 	int tools;
-	int simultaneous_remap;
+	int overlap_remap;
 	uint32_t flags;
 
 	/* state: */
@@ -56,6 +56,7 @@ struct dtrack {
 	char *newpath_post;
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
+    struct cyclic *overlapfd;
 
 	/* threading: */
 	pthread_t thread;

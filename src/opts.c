@@ -90,13 +90,13 @@ struct opts * opts_parse(int argc, char **argv)
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
-	opts->simultaneous_remap = 0;
+	opts->overlap_remap = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		struct stat statbuf;
 		switch(opt) {
 		case 'F':
-			opts->simultaneous_remap = 1;
+			opts->overlap_remap = 1;
 			break;
 		case 'd':
 			if(read_dst_list(opts, optarg)) goto out_eval;

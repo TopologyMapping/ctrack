@@ -56,7 +56,21 @@ static void dtrack_budget_remap_start(struct dtrack *dt, struct probereq *req);
 static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
 		int nprobes);
 
+static void dtrack_retrace_overlap_dsts(struct path *oldpath,
+        struct path *newpath, uint32_t dst, void *vt);
+
+static char* dtrack_str_dst(void *dst);
 static char * dtrack_ident_str(void);
+
+static char * dtrack_ident_str(void);
+
+static int dtrack_cmp_dst(void *vd1, void *vd2, void *dummy);
+static char* dtrack_str_dst(void *dst);
+
+static void dtrack_overlap_output(struct dlist *already_queued, 
+        struct dlist *got_queued, uint32_t dst, char* timestr,                
+        struct path_changes *pc, struct path *oldpath, struct path *newpath,  
+        void *vt);
 
 /*****************************************************************************
  * public implementations
@@ -79,7 +93,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
 	dt->flags = 0;
-	dt->simultaneous_remap = opts->simultaneous_remap;
+	dt->overlap_remap = opts->overlap_remap;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
 	if(opts->homogeneous_rates) {
 		dt->flags |= DTRACK_FLAG_HOMOGENEOUS_RATES;
@@ -130,6 +144,17 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		}
 		free(pfx);
 	}
+
+    /* overlap log */
+    dt->overlapfd = NULL;
+    if(opts->overlap_remap) {
+        char *pfx = malloc(strlen(opts->output_dir) + 15);
+        if(!pfx) logea(__FILE__, __LINE__, NULL);          
+        sprintf(pfx, "%s/overlap", opts->output_dir);      
+        dt->overlapfd = cyc_init_periodic(pfx, 300);       
+        if(!dt->overlapfd) logea(__FILE__, __LINE__, NULL);
+        free(pfx);                                         
+    }
 
 	pthread_mutexattr_t mattr;
 	pthread_mutexattr_init(&mattr);
@@ -369,29 +394,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	if(path_check_change(p, ttl, flowid, answer_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
 		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr);
-		
-		/* Remap all paths that contain the answer_ip which caused the
-		 * change in the path. */
-		if(dt->simultaneous_remap){
-			/* Enqueue all destinations that have the same hop. */
-			clock_t start = clock(); 
-			int ttl;
-			for(int i=0; i<dt->dstcnt; ++i) {
-				/* Skip the target destination. */
-				if(dt->dstlist[i] == dst) continue;
-				p = map_find(dt->dst2path, &dt->dstlist[i], NULL);
-				ttl = path_get_ttl(p,answer_ip);
-				/* If the path to the destination has the hop,
-				 * the ttl is not -1 and it must be retraced. */
-				if(ttl >= 0)
-					dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[i],
-						ttl, timestr);
-			}
-			clock_t end = clock();
-			double miliseconds = (((double)end - start)/CLOCKS_PER_SEC)*1000;
-			logd(LOG_INFO, "%s: time_to_check_changes=%.2lfms\n",
-					__func__,miliseconds);
-		}
 	}
 	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
 	dt->pending_probes--;
@@ -411,7 +413,11 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		int nprobes, void *vt)
 {
-	struct dtrack *dt = (struct dtrack *)vt;
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";         
+    inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+    clock_t start, end;                                
+
+    struct dtrack *dt = (struct dtrack *)vt;
 
 	assert(buf);
 	struct path *newpath = path_create_str_safe(buf, dst);
@@ -440,10 +446,24 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
 	assert(oldpath || tool == PROBER_REMAP_PARISTR); /* first run */
-	if(oldpath) {
-		dtrack_iface_delete(dt, oldpath);
-		path_destroy(oldpath);
+	
+    /* Check for overlaps of oldpath */
+    if(dt->overlap_remap && oldpath) {
+        logd(LOG_INFO,"%s: overlap_remap of %s\n",__func__, dst_str);
+        start = clock();
+        dtrack_retrace_overlap_dsts(oldpath,newpath,dst,vt);
+        end = clock();
+        double miliseconds = (((double)end - start)/CLOCKS_PER_SEC)*1000;
+        logd(LOG_INFO, "%s: time to detect overlap of %s: %.2lfms\n",
+                __func__, dst_str, miliseconds);
 	}
+
+    /* Finish the retrace of dst */
+    if(oldpath) {
+        //printf("delete normal iface of %s\n",dst_str);
+        dtrack_iface_delete(dt, oldpath);
+        path_destroy(oldpath);
+    }
 
 	map_assert_insert(dt->dst2path, path_dstptr(newpath), newpath);
 	dtrack_iface_add(dt, newpath);
@@ -455,6 +475,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	dtrack_check_update_rates(dt);
 	dtrack_budget_remap_end(dt, req, nprobes);
 
+    /* Retrace now */
 	dtrack_retrace_next(dt);
 
 	out:
@@ -466,6 +487,129 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
 	return;
+} /* }}} */
+
+static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
+        struct path *newpath, uint32_t dst, void *vt)
+{
+    /* mutex is already locked */
+    struct dtrack *dt = (struct dtrack *)vt;
+    struct dlist *already_queued = dlist_create();
+    struct dlist *got_queued = dlist_create();
+    
+    struct path_changes *pc = path_diff(oldpath, newpath, 0);
+    uint8_t *hops_changes = path_pc_changes(pc);
+    int num_hops_changes = path_pc_num_changes(pc);
+
+    char *timestr = dtrack_ident_str();
+    for(int i = 0; i < num_hops_changes; i++) {
+        uint8_t ttl_changed = hops_changes[i];
+        struct pathhop *hop = path_get_pathhop(oldpath,ttl_changed);
+        
+        /* Do not overlap stars */
+        if(pathhop_star(hop)) continue;
+
+        /* Detect overlap */
+        for(int j = 0; j < dt->dstcnt; j++) {
+            
+            /* Avoid duplicated data. */
+            if(dt->dstlist[j] == dst) continue;
+            if(dlist_search(already_queued, &dt->dstlist[j],
+                dtrack_cmp_dst, NULL)) continue;
+            if(dlist_search(got_queued, &dt->dstlist[j],
+                dtrack_cmp_dst, NULL)) continue;
+
+            /* Verify overlap */
+            struct path *p = map_find(dt->dst2path, &dt->dstlist[j], NULL);
+            uint8_t ttl_overlap = path_detect_overlap(p,hop);
+            if(ttl_overlap == UINT8_MAX) continue;
+
+            /* Verify if dst is already in queue. If yes, just
+             * log it and continue. */
+            if(map_find(dt->retrace_all, &dt->dstlist[j], NULL)) {
+                dlist_push_right(already_queued, &dt->dstlist[j]); 
+                continue;
+            }
+
+            /* Enqueue the dst. */
+            dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j],
+                ttl_overlap, timestr);
+            dlist_push_right(got_queued, &dt->dstlist[j]);
+        }
+    }
+
+    dtrack_overlap_output(already_queued, got_queued, dst, timestr,
+        pc, oldpath, newpath, vt);
+
+    path_pc_destroy(pc);
+    dlist_destroy(already_queued, NULL);
+    dlist_destroy(got_queued, NULL);
+    free(timestr);
+
+    return;
+} /* }}} */ 
+
+static void dtrack_overlap_output(struct dlist *already_queued, /* {{{ */
+    struct dlist *got_queued, uint32_t dst, char* timestr, 
+    struct path_changes *pc, struct path *oldpath, struct path *newpath, 
+    void *vt)
+{
+    struct dtrack *dt = (struct dtrack *)vt;
+
+    /* +1 for delimiter and +1 for \0 */
+    char *already_queued_str = dlist_str(already_queued, dtrack_str_dst,
+        (INET_ADDRSTRLEN+2) * dt->dstcnt, ",");
+    char *got_queued_str = dlist_str(got_queued, dtrack_str_dst,
+        (INET_ADDRSTRLEN+2) * dt->dstcnt, ",");
+    
+    if(!already_queued_str) {
+        already_queued_str = (char*)malloc(10*sizeof(char));
+        strcpy(already_queued_str, "empty");
+    }
+    
+    if(!got_queued_str) {
+        got_queued_str = (char*)malloc(10*sizeof(char));
+        strcpy(got_queued_str, "empty");
+    }
+
+    /* dst */
+    char dst_str[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+    if(!dst_str) strcpy(dst_str,"0.0.0.0");
+    
+    /* oldpath and newpath */
+    char *oldpath_str = path_tostr(oldpath);
+    char *newpath_str = path_tostr(newpath);
+    char ttls[PATH_STR_BUF];
+    char *ttls_ptr = ttls;
+    
+    int num_hops_changes = path_pc_num_changes(pc);
+    uint8_t *hops_changes = path_pc_changes(pc);
+    int gross_changes = path_pc_gross_changes(pc);
+    
+    ttls[0] = '\0';
+    int i;
+    for(i = 0 ; i < num_hops_changes ; ++i)
+        ttls_ptr += sprintf(ttls_ptr, "%d,", hops_changes[i]);
+    ttls_ptr = ttls;
+    
+    if(strlen(ttls_ptr) == 0) ttls_ptr = "empty";
+    if(!oldpath_str) oldpath_str = "empty";
+    if(!newpath_str) newpath_str = "empty";
+
+   int r = cyc_printf(dt->overlapfd, "%s %s %s %s\n"
+        "(<-) %s\n(->) %s\n"
+        "%d %s %d\n", 
+        timestr, dst_str, already_queued_str, got_queued_str, 
+        oldpath_str, newpath_str, 
+        num_hops_changes, ttls_ptr, gross_changes);
+
+    if(!r) loge(LOG_DEBUG, __FILE__, __LINE__);
+
+    free(already_queued_str);
+    free(got_queued_str);
+    free(oldpath_str);
+    free(newpath_str);
 } /* }}} */
 
 static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
@@ -680,3 +824,17 @@ static char * dtrack_ident_str(void)/*{{{*/
 	strftime(ident, 256, "%Y%m%d%H%M%S", &gmtm);
 	return ident;
 }/*}}}*/
+
+static int dtrack_cmp_dst(void *vd1, void *vd2, void *dummy) /* {{{ */
+{                                                                     
+    uint32_t *d1 = (uint32_t*)vd1;                                    
+    uint32_t *d2 = (uint32_t*)vd2;                                    
+    return *d1 - *d2;                                                 
+} /* }}} */                                                           
+
+static char* dtrack_str_dst(void *dst){ /* {{{ */
+    char *addr = (char*)malloc(INET_ADDRSTRLEN * sizeof(char)); 
+    inet_ntop(AF_INET, (uint32_t*)dst, addr, INET_ADDRSTRLEN);
+
+    return addr;
+} /* }}} */
