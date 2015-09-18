@@ -51,7 +51,8 @@ struct dtrack {
 	struct seq *seq;
 	struct prober *prober;
 	struct rmpcost *rmpcost;
-	
+    int64_t transaction_id;
+
 	/* output: */
 	char *newpath_post;
 	struct cyclic *pathfd;
