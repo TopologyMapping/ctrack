@@ -19,31 +19,33 @@
 struct path {
 	uint32_t src;
 	uint32_t dst;
-	int length;
 	struct timespec tstamp;
 	struct pathhop **hops;
 	struct pavl_table *ifaces;
-	uint32_t flags;
-	int alias;
+	uint8_t flags; /* was uint32_t */
+	uint8_t length; /* was int */
+	uint8_t alias; /* was int */
 };
+
 struct pathhop {
-	struct timespec tstamp;
-	int ttl;
+	// struct timespec tstamp; /* not needed */
 	struct iface **ifaces;
-	int nifaces;
+	uint8_t nifaces; /* was int */
+	uint8_t ttl; /* was int */
 };
 struct iface {
 	uint32_t ip;
-	struct timespec tstamp;
-	int ttl;
+	// struct timespec tstamp; /* not needed */
 	int *flowids;
-	int nflowids;
-	double rttmin;
-	double rttavg;
-	double rttmax;
-	double rttvar;
-	char *flags;
+	float rttmin; /* all rtt were double*/
+	float rttavg;
+	float rttmax;
+	float rttvar;
+	char flags[8]; /* was *flags */
+	uint8_t ttl; /* was int */
+	uint8_t nflowids; /* was int */
 };
+
 struct pathdb {
 	int max_aliases;
 	struct pavl_map *dst2entry;
@@ -164,15 +166,18 @@ struct path * path_create_str(const char *buf) /* {{{ */
 			if(!hops[p->length]) continue;
 			path_add_ifaces(p, hops[p->length]);
 			p->length++;
+            assert(p->length < 255);
 		}
 		p->hops = malloc(p->length * sizeof(struct pathhop *));
 		if(!p->hops) goto out_ifaces;
 		memcpy(p->hops, hops, p->length * sizeof(struct pathhop *));
 	}
+    
+    path_check_reachability(p);
 
-	path_check_reachability(p);
-
-	return p;
+    assert(p->flags < 255);
+	
+    return p;
 
 	out_ifaces:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
@@ -356,16 +361,20 @@ uint32_t path_dst(const struct path *p) { return p->dst; }
 const uint32_t * path_dstptr(const struct path *p) { return &p->dst; }
 struct timespec path_tstamp(const struct path *p) { return p->tstamp; }
 struct pavl_table * path_interfaces(const struct path *p) { return p->ifaces; }
-int path_alias(const struct path *p) { return p->alias; }
-void path_alias_set(struct path *p, int alias) { p->alias = alias; }
+uint8_t path_alias(const struct path *p) { return p->alias; }
+void path_alias_set(struct path *p, int alias) 
+{ 
+    assert(alias < 255); 
+    p->alias = alias; 
+}
 void path_fix_src(struct path *newpath, const struct path *oldpath) {
 	newpath->src = oldpath->src;
 }
-int path_length(const struct path *path) { return path->length; }
+uint8_t path_length(const struct path *path) { return path->length; }
 
 /* Path changes handlers*/
 int path_pc_num_changes(struct path_changes *pc) {return pc->num_hops_changes;}
-struct pathhop* path_get_pathhop(struct path *path,uint8_t ttl) { 
+struct pathhop* path_get_pathhop(struct path *path, uint8_t ttl) { 
     return path->hops[ttl]; 
 }
 uint8_t* path_pc_changes(struct path_changes *pc) { return pc->hops_changes; }
@@ -523,12 +532,14 @@ static void path_check_reachability(struct path *p) /* {{{ */
 	path_remove_end_stars(p);
 	struct pathhop *last = (p->length > 0) ? p->hops[p->length-1] : NULL;
 	if(last && pathhop_contains_ip(last, p->dst)) {
+        assert(((int)p->flags & ~PATH_FLAG_NO_REACHABILITY) < 255);
 		p->flags &= ~PATH_FLAG_NO_REACHABILITY;
 		/* asymmetric load balancers may put extra IPs on the last hop
 		 * in a path. this is to ensure we can path_diff_join two
 		 * different paths with reachability.  */
 		pathhop_dst_first(last, p->dst);
 	} else {
+        assert(((int)p->flags | PATH_FLAG_NO_REACHABILITY) < 255);
 		p->flags |= PATH_FLAG_NO_REACHABILITY;
 		/* not scheduling probes where we dont't measure them: */
 		if(p->length >= 30) return;
@@ -572,7 +583,7 @@ void path_pc_destroy(struct path_changes *pc){ /* {{{ */
     free(pc);                                           
 } /* }}} */                                             
 
-/*****************************************************************************
+/*********************strdup entire********************************************************
  * pathhop implementations
  ****************************************************************************/
 static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
@@ -583,7 +594,8 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 	newh = malloc(sizeof(struct pathhop));
 	if(!newh) logea(__FILE__, __LINE__, NULL);
 
-	newh->tstamp = h->tstamp;
+	// newh->tstamp = h->tstamp;
+    assert(h->ttl < 255);
 	newh->ttl = h->ttl;
 	newh->nifaces = h->nifaces;
 	newh->ifaces = malloc(newh->nifaces * sizeof(struct iface *));
@@ -591,7 +603,6 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 	for(i = 0; i < newh->nifaces; i++) {
 		newh->ifaces[i] = iface_create_copy(h->ifaces[i]);
 	}
-
 	return newh;
 } /* }}} */
 
@@ -610,14 +621,17 @@ static struct pathhop * pathhop_create_str(const char *cbuf, /* {{{ */
 	hop = malloc(sizeof(struct pathhop));
 	if(!hop) logea(__FILE__, __LINE__, NULL);
 
-	hop->tstamp = tstamp;
-	hop->ttl = ttl;
+	// hop->tstamp = tstamp; does not exist
+    assert(ttl < 255);
+	hop->ttl = (uint8_t) ttl;
 	hop->nifaces = 0;
 	for(ifs = strsep(&ptr, ";"); ifs; ifs = strsep(&ptr, ";")){
 		ifaces[hop->nifaces] = iface_create_str(ifs, tstamp, ttl);
 		if(!ifaces[hop->nifaces]) goto out_ifaces;
 		hop->nifaces++;
+        assert(hop->nifaces < 255);
 	}
+
 	hop->ifaces = malloc(hop->nifaces * sizeof(struct iface *));
 	if(!hop->ifaces) logea(__FILE__, __LINE__, NULL);
 	memcpy(hop->ifaces, ifaces, hop->nifaces * sizeof(struct iface *));
@@ -745,13 +759,12 @@ struct iface * iface_create_copy(const struct iface *orig) /* {{{ */
 	iface->flowids = malloc(iface->nflowids*sizeof(int));
 	if(!iface->flowids) logea(__FILE__, __LINE__, NULL);
 	memcpy(iface->flowids, orig->flowids, iface->nflowids*sizeof(int));
-	if(orig->flags) iface->flags = strdup(orig->flags);
+	if(orig->flags) strcpy(iface->flags, orig->flags);
 	return iface;
 } /* }}} */
 
 void iface_destroy(struct iface *iface) /* {{{ */
 {
-	if(iface->flags) free(iface->flags);
 	free(iface->flowids);
 	free(iface);
 } /* }}} */
@@ -854,17 +867,20 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 	iface = malloc(sizeof(struct iface));
 	if(!iface) logea(__FILE__, __LINE__, NULL);
 
-	iface->tstamp = tstamp;
-	iface->ttl = ttl;
-	iface->flags = NULL;
+	// iface->tstamp = tstamp; does not exist
+    assert(ttl < 255);
+	iface->ttl = (uint8_t) ttl;
 
-	flags[0] = '\0';
-	r = sscanf(buf, "%80[^:]:%1023[^:]:%lf,%lf,%lf,%lf:%1023s", addr,
+	r = sscanf(buf, "%80[^:]:%1023[^:]:%f,%f,%f,%f:%1023s", addr,
 			flowids, &iface->rttmin, &iface->rttavg,
 			&iface->rttmax, &iface->rttvar, flags);
-	if(r < 6) goto out_iface;
-
-	if(!inet_pton(AF_INET, addr, &iface->ip)) goto out_iface;
+   
+    // assert for flags
+    assert(strlen(flags) < 8);
+    strcpy(iface->flags, flags);
+    
+    if(r < 6) goto out_iface;
+    if(!inet_pton(AF_INET, addr, &iface->ip)) goto out_iface;
 
 	{
 		int ids[256];
@@ -874,17 +890,13 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 		for(id = strsep(&ptr, ","); id; id = strsep(&ptr, ",")) {
 			ids[iface->nflowids] = atoi(id);
 			iface->nflowids++;
+            assert(iface->nflowids < 255);
 		}
 		iface->flowids = malloc(iface->nflowids * sizeof(int));
 		if(!iface->flowids) logea(__FILE__, __LINE__, NULL);
 		memcpy(iface->flowids, ids, iface->nflowids * sizeof(int));
 	}
-
-	if(strlen(flags) > 0) {
-		iface->flags = strdup(flags);
-		if(!iface->flags) logea(__FILE__, __LINE__, NULL);
-	}
-
+    
 	return iface;
 
 	out_iface:
@@ -936,6 +948,7 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 		}
 		newp->alias = e->maxalias;
 		e->maxalias++;
+        assert(e->maxalias < 255);
 		p->alias = newp->alias;
 	}
 } /* }}} */

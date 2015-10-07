@@ -47,10 +47,10 @@ int path_pc_gross_changes(struct path_changes *pc);
 uint32_t path_dst(const struct path *p);
 const uint32_t * path_dstptr(const struct path *p);
 struct timespec path_tstamp(const struct path *p);
-int path_length(const struct path *p);
+uint8_t path_length(const struct path *p);
 struct pavl_table * path_interfaces(const struct path *p);
 /* [p]'s identifier (computed after calling pathdb_alias on [p]). */
-int path_alias(const struct path *p);
+uint8_t path_alias(const struct path *p);
 void path_alias_set(struct path *p, int alias);
 void path_fix_src(struct path *newpath, const struct path *oldpath);
 
@@ -78,7 +78,7 @@ void pathdb_destroy(struct pathdb *db);
 void pathdb_alias(struct pathdb *db, struct path *p);
 /* this function will return how many aliases we've seen to a dst. */
 int pathdb_naliases(struct pathdb *db, uint32_t dst);
-int path_length(const struct path *path);
+uint8_t path_length(const struct path *path);
 int pathhop_star(const struct pathhop *h);
 
 #endif
