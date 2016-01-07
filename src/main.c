@@ -64,6 +64,7 @@ void wait_forever(void)
 int main(int argc, char **argv)
 {
 	log_init(LOG_EXTRA, "dtrack.log.txt", 1, 1024*1024*128);
+	logd(LOG_INFO, "ctrack v1.0\n");
 
 	srand48(time(NULL));
 
@@ -73,8 +74,13 @@ int main(int argc, char **argv)
 	opts = opts_parse(argc, argv);
 	if(!opts) goto out_usage;
 
+<<<<<<< HEAD
 	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0600);
 	if(opts->lockfile_fd < 0) goto out_opts;
+=======
+	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0400);
+	if(!opts->lockfile_fd) goto out_opts;
+>>>>>>> 4b238f9... Updated: include -I (transaction id), changes in order to use less memory, inclusion of a budget for overlap feature
 	if(flock(opts->lockfile_fd, LOCK_EX | LOCK_NB)) goto out_file;
 
 	logd(5, "%s:%d: initialization complete\n", __FILE__, __LINE__);

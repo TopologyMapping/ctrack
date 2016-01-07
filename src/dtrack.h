@@ -59,6 +59,10 @@ struct dtrack {
 	struct cyclic *probefd;
     struct cyclic *overlapfd;
 
+    /* overlap control: */
+    uint8_t *overlap_budget;
+    struct timespec tstamp_overlap_refresh;
+
 	/* threading: */
 	pthread_t thread;
 	pthread_mutex_t mutex;

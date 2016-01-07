@@ -22,28 +22,28 @@ struct path {
 	struct timespec tstamp;
 	struct pathhop **hops;
 	struct pavl_table *ifaces;
-	uint8_t flags; /* was uint32_t */
-	uint8_t length; /* was int */
-	uint8_t alias; /* was int */
+	uint32_t flags; 
+	int length; 
+    int alias; 
 };
 
 struct pathhop {
-	// struct timespec tstamp; /* not needed */
+	struct timespec tstamp; 
 	struct iface **ifaces;
-	uint8_t nifaces; /* was int */
-	uint8_t ttl; /* was int */
+	int nifaces; 
+	int ttl; 
 };
 struct iface {
 	uint32_t ip;
-	// struct timespec tstamp; /* not needed */
+	struct timespec tstamp; 
 	int *flowids;
 	float rttmin; /* all rtt were double*/
 	float rttavg;
 	float rttmax;
 	float rttvar;
-	char flags[8]; /* was *flags */
-	uint8_t ttl; /* was int */
-	uint8_t nflowids; /* was int */
+	char *flags; 
+	int ttl; 
+	int nflowids; 
 };
 
 struct pathdb {
@@ -56,17 +56,19 @@ struct pathentry {
 	struct dlist *dl;
 };
 
-struct path_changes{
-    uint8_t *hops_changes;
-    int num_hops_changes;
-    int gross_changes ;
-};
+struct path_changes{      
+    uint8_t *hops_changes_old;
+    int num_hops_changes_old; 
+    uint8_t *hops_changes_new;
+    int num_hops_changes_new; 
+    int gross_changes;   
+};                        
 
 /* This function returns the TTL of a 'ip' in the path 'p'.
  * Returns UINT8_MAX if path 'p' does not contains 'ip'. */
 static uint8_t path_get_ttl(const struct path *p, uint32_t ip);
-static void path_update_changes(int start_ttl, int end_ttl,
-    struct path_changes *ttls_changed);
+static void path_update_changes(int start_ttl_old, int end_ttl_old,
+    int start_ttl_new, int end_ttl_new, struct path_changes *ttls_changed);
 
 
 static void path_check_reachability(struct path *p);
@@ -95,7 +97,6 @@ static struct iface * iface_create(uint32_t dst, uint8_t ttl);
 static struct iface *iface_create_str(const char *buf,
 		struct timespec tstamp, int ttl);
 static int iface_cmp_ip_qsort(const void *v1, const void *v2);
-
 struct pathentry * pathdb_init_dst(struct pathdb *db, uint32_t dst);
 void pathdb_free_dst2entry(void *dst, void *entry, void *dummy);
 int pathdb_cmp_path(void *p1, void *p2, void *dummy);
@@ -166,16 +167,13 @@ struct path * path_create_str(const char *buf) /* {{{ */
 			if(!hops[p->length]) continue;
 			path_add_ifaces(p, hops[p->length]);
 			p->length++;
-            assert(p->length < 255);
 		}
 		p->hops = malloc(p->length * sizeof(struct pathhop *));
 		if(!p->hops) goto out_ifaces;
 		memcpy(p->hops, hops, p->length * sizeof(struct pathhop *));
 	}
-
+    
     path_check_reachability(p);
-
-    assert(p->flags < 255);
 
     return p;
 
@@ -265,14 +263,16 @@ char * path_tohopstr(const struct path *p) /* {{{ */
 } /* }}} */
 
 struct path_changes* path_diff(struct path *p1, struct path *p2, /* {{{ */
-    uint32_t flags)
+    uint32_t flags) 
 {
 
     /* Initialize struct that stores changes in p1. */
     struct path_changes *pc = (struct path_changes*)
         malloc(sizeof(struct path_changes));
-    pc->hops_changes = NULL;
-    pc->num_hops_changes = 0;
+    pc->hops_changes_old = NULL;
+    pc->num_hops_changes_old = 0;
+    pc->hops_changes_new = NULL;
+    pc->num_hops_changes_new = 0;
     pc->gross_changes = 0;
 
 	int i1, i2;
@@ -287,8 +287,8 @@ struct path_changes* path_diff(struct path *p1, struct path *p2, /* {{{ */
 		if(flags & PATH_DIFF_FLAG_FIX_STARS) {
 			path_diff_fix_stars(p1, p2, &i1, &i2, &j1, &j2, flags);
 		}
-		if(j1 > i1 || j2 > i2){
-            path_update_changes(i1, j1, pc);
+		if(j1 > i1 || j2 > i2){ 
+            path_update_changes(i1-1, j1, i2-1, j2, pc);
             pc->gross_changes++;
         }
 		i1 = j1-1; /* i1 is incremented by the for loop */
@@ -299,7 +299,7 @@ struct path_changes* path_diff(struct path *p1, struct path *p2, /* {{{ */
 		assert(i1 == i2);
 		path_diff_fill_missing(p1, p2, i1);
 	} else if(i1 != p1->length || i2 != p2->length) {
-        path_update_changes(i1, p1->length, pc);
+        path_update_changes(i1-1, p1->length, i2-1, p2->length, pc);
         pc->gross_changes++;
 	}
 
@@ -348,7 +348,7 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 } /* }}} */
 
 uint8_t path_detect_overlap(struct path *p, struct pathhop *hop) { /* {{{ */
-
+    
     for(int j = 0; j < hop->nifaces; j++) {
         struct iface *iface = hop->ifaces[j];
         uint8_t ttl = path_get_ttl(p, iface->ip);
@@ -361,56 +361,72 @@ uint32_t path_dst(const struct path *p) { return p->dst; }
 const uint32_t * path_dstptr(const struct path *p) { return &p->dst; }
 struct timespec path_tstamp(const struct path *p) { return p->tstamp; }
 struct pavl_table * path_interfaces(const struct path *p) { return p->ifaces; }
-uint8_t path_alias(const struct path *p) { return p->alias; }
-void path_alias_set(struct path *p, int alias)
-{
-    assert(alias < 255);
-    p->alias = alias;
-}
+int path_alias(const struct path *p) { return p->alias; }
+void path_alias_set(struct path *p, int alias) { p->alias = alias; }
 void path_fix_src(struct path *newpath, const struct path *oldpath) {
 	newpath->src = oldpath->src;
 }
-uint8_t path_length(const struct path *path) { return path->length; }
+int path_length(const struct path *path) { return path->length; }
 
 /* Path changes handlers*/
-int path_pc_num_changes(struct path_changes *pc) {return pc->num_hops_changes;}
 struct pathhop* path_get_pathhop(struct path *path, uint8_t ttl) {
-    return path->hops[ttl];
+    return (ttl < path->length) ? path->hops[ttl] : NULL;
 }
-uint8_t* path_pc_changes(struct path_changes *pc) { return pc->hops_changes; }
-int path_pc_gross_changes(struct path_changes *pc) {
-    return pc->gross_changes;
-}
+uint8_t* path_pc_changes_old(struct path_changes *pc) { return pc->hops_changes_old; }
+int path_pc_num_changes_old(struct path_changes *pc) {return pc->num_hops_changes_old;}
+uint8_t* path_pc_changes_new(struct path_changes *pc) { return pc->hops_changes_new; }
+int path_pc_num_changes_new(struct path_changes *pc) {return pc->num_hops_changes_new;}
+int path_pc_gross_changes(struct path_changes *pc) { return pc->gross_changes;}
 
 /*****************************************************************************
  * static implementations
  ****************************************************************************/
 static uint8_t path_get_ttl(const struct path *p, uint32_t ip) /* {{{ */
 {
-    struct iface *iface_target = pavl_find(p->ifaces,&ip);
+    struct iface *iface_target = pavl_find(p->ifaces,&ip); 
     return iface_target != NULL ? iface_ttl(iface_target) : UINT8_MAX;
 } /* }}} */
 
-static void path_update_changes(int start_ttl, int end_ttl, /* {{{ */
-        struct path_changes *pc)
+static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
+        int start_ttl_new, int end_ttl_new, struct path_changes *pc)
 {
-    uint8_t ttl;
+    uint8_t ttl;          
     uint8_t* hops_changes;
 
-    hops_changes = (uint8_t*)realloc(pc->hops_changes,
-        (pc->num_hops_changes+end_ttl-start_ttl)*sizeof(uint8_t));
-    if(!hops_changes) goto out;
-    pc->hops_changes = hops_changes;
+    // Old
+    hops_changes = (uint8_t*)realloc(pc->hops_changes_old,            
+        (pc->num_hops_changes_old+end_ttl_old-start_ttl_old+1)*sizeof(uint8_t));
+    if(!hops_changes) goto out_old;
+    pc->hops_changes_old = hops_changes;                              
 
-    for(ttl = start_ttl; ttl < end_ttl; ttl++){
-        pc->hops_changes[pc->num_hops_changes] = ttl;
-        pc->num_hops_changes++;
-    }
+    for(ttl = start_ttl_old; ttl <= end_ttl_old; ttl++){      
+        pc->hops_changes_old[pc->num_hops_changes_old] = ttl;
+        pc->num_hops_changes_old++;                      
+    }                                                
+
+    // New
+    hops_changes = (uint8_t*)realloc(pc->hops_changes_new,            
+        (pc->num_hops_changes_new+end_ttl_new-start_ttl_new+1)*sizeof(uint8_t));
+    if(!hops_changes) goto out_new;
+    pc->hops_changes_new = hops_changes;                              
+
+    for(ttl = start_ttl_new; ttl <= end_ttl_new; ttl++){      
+        pc->hops_changes_new[pc->num_hops_changes_new] = ttl;
+        pc->num_hops_changes_new++;                      
+    }                                                
+    
+    return;                                          
+
+    out_old:                                          
+    pc->hops_changes_old = NULL;                      
+    logd(LOG_DEBUG,"Cannot realloc hops_changes_old");
     return;
 
-    out:
-    pc->hops_changes = NULL;
-    logd(LOG_DEBUG,"Cannot realloc hops_changes");
+    out_new:                                          
+    pc->hops_changes_new = NULL;                      
+    logd(LOG_DEBUG,"Cannot realloc hops_changes_new");
+    return;
+
 
 } /* }}} */
 
@@ -532,14 +548,12 @@ static void path_check_reachability(struct path *p) /* {{{ */
 	path_remove_end_stars(p);
 	struct pathhop *last = (p->length > 0) ? p->hops[p->length-1] : NULL;
 	if(last && pathhop_contains_ip(last, p->dst)) {
-        assert(((int)p->flags & ~PATH_FLAG_NO_REACHABILITY) < 255);
 		p->flags &= ~PATH_FLAG_NO_REACHABILITY;
 		/* asymmetric load balancers may put extra IPs on the last hop
 		 * in a path. this is to ensure we can path_diff_join two
 		 * different paths with reachability.  */
 		pathhop_dst_first(last, p->dst);
 	} else {
-        assert(((int)p->flags | PATH_FLAG_NO_REACHABILITY) < 255);
 		p->flags |= PATH_FLAG_NO_REACHABILITY;
 		/* not scheduling probes where we dont't measure them: */
 		if(p->length >= 30) return;
@@ -579,9 +593,9 @@ static void path_remove_end_stars(struct path *p) /* {{{ */
 } /* }}} */
 
 void path_pc_destroy(struct path_changes *pc){ /* {{{ */
-    if(pc->hops_changes) free(pc->hops_changes);
-    free(pc);
-} /* }}} */
+    if(pc->hops_changes_old) free(pc->hops_changes_old);        
+    free(pc);                                           
+} /* }}} */                                             
 
 /*********************strdup entire********************************************************
  * pathhop implementations
@@ -594,9 +608,9 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 	newh = malloc(sizeof(struct pathhop));
 	if(!newh) logea(__FILE__, __LINE__, NULL);
 
-	// newh->tstamp = h->tstamp;
-    assert(h->ttl < 255);
-	newh->ttl = h->ttl;
+	newh->tstamp = h->tstamp;
+	
+    newh->ttl = h->ttl;
 	newh->nifaces = h->nifaces;
 	newh->ifaces = malloc(newh->nifaces * sizeof(struct iface *));
 	if(!newh->ifaces) logea(__FILE__, __LINE__, NULL);
@@ -621,15 +635,13 @@ static struct pathhop * pathhop_create_str(const char *cbuf, /* {{{ */
 	hop = malloc(sizeof(struct pathhop));
 	if(!hop) logea(__FILE__, __LINE__, NULL);
 
-	// hop->tstamp = tstamp; does not exist
-    assert(ttl < 255);
-	hop->ttl = (uint8_t) ttl;
+	hop->tstamp = tstamp; 
+	hop->ttl = ttl;
 	hop->nifaces = 0;
 	for(ifs = strsep(&ptr, ";"); ifs; ifs = strsep(&ptr, ";")){
 		ifaces[hop->nifaces] = iface_create_str(ifs, tstamp, ttl);
 		if(!ifaces[hop->nifaces]) goto out_ifaces;
 		hop->nifaces++;
-        assert(hop->nifaces < 255);
 	}
 
 	hop->ifaces = malloc(hop->nifaces * sizeof(struct iface *));
@@ -759,12 +771,13 @@ struct iface * iface_create_copy(const struct iface *orig) /* {{{ */
 	iface->flowids = malloc(iface->nflowids*sizeof(int));
 	if(!iface->flowids) logea(__FILE__, __LINE__, NULL);
 	memcpy(iface->flowids, orig->flowids, iface->nflowids*sizeof(int));
-	if(orig->flags) strcpy(iface->flags, orig->flags);
+	if(orig->flags) iface->flags = strdup(orig->flags);
 	return iface;
 } /* }}} */
 
 void iface_destroy(struct iface *iface) /* {{{ */
 {
+    if(iface->flags) free(iface->flags);
 	free(iface->flowids);
 	free(iface);
 } /* }}} */
@@ -867,20 +880,15 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 	iface = malloc(sizeof(struct iface));
 	if(!iface) logea(__FILE__, __LINE__, NULL);
 
-	// iface->tstamp = tstamp; does not exist
-    assert(ttl < 255);
-	iface->ttl = (uint8_t) ttl;
+	iface->tstamp = tstamp; 
+	iface->ttl = ttl;
+    iface->flags = NULL;
 
+    flags[0] = '\0';
 	r = sscanf(buf, "%80[^:]:%1023[^:]:%f,%f,%f,%f:%1023s", addr,
 			flowids, &iface->rttmin, &iface->rttavg,
 			&iface->rttmax, &iface->rttvar, flags);
-
-    // assert for flags
-    assert(strlen(flags) < 8);
-    strcpy(iface->flags, flags);
-
-    if(r < 6) goto out_iface;
-    if(!inet_pton(AF_INET, addr, &iface->ip)) goto out_iface;
+   
 
 	{
 		int ids[256];
@@ -890,12 +898,15 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 		for(id = strsep(&ptr, ","); id; id = strsep(&ptr, ",")) {
 			ids[iface->nflowids] = atoi(id);
 			iface->nflowids++;
-            assert(iface->nflowids < 255);
 		}
 		iface->flowids = malloc(iface->nflowids * sizeof(int));
 		if(!iface->flowids) logea(__FILE__, __LINE__, NULL);
 		memcpy(iface->flowids, ids, iface->nflowids * sizeof(int));
 	}
+    if(strlen(flags) > 0) {
+        iface->flags = strdup(flags);
+        if(!iface->flags) logea(__FILE__, __LINE__, NULL);
+    }
 
 	return iface;
 
@@ -948,7 +959,6 @@ void pathdb_alias(struct pathdb *db, struct path *p) /* {{{ */
 		}
 		newp->alias = e->maxalias;
 		e->maxalias++;
-        assert(e->maxalias < 255);
 		p->alias = newp->alias;
 	}
 } /* }}} */
@@ -965,8 +975,7 @@ int pathdb_cmp_path(void *p1, void *p2, void *dummy) /* {{{ */
 				PATH_DIFF_FLAG_FILL_MISSING;
     struct path_changes *pc = path_diff(p1, p2, flags);
     int changes = pc->gross_changes;
-    if(pc->hops_changes) free(pc->hops_changes);
-    free(pc);
+    path_pc_destroy(pc);
     return changes;
 } /* }}} */
 

@@ -58,12 +58,18 @@ printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 printf("\t-F\t\tForces DTrack remap all destinations that contains\n");
 printf("\t\t\ta hop that changed recently.\n");
+printf("\t-I\t\tStart transaction id.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
+<<<<<<< HEAD
 	char opt;
 	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:F:G";
+=======
+	unsigned char opt;
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:F";
+>>>>>>> 4b238f9... Updated: include -I (transaction id), changes in order to use less memory, inclusion of a budget for overlap feature
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -87,14 +93,15 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
+    opts->start_transaction_id = 1;
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
 	opts->overlap_remap = 0;
 
-	while((opt = getopt(argc, argv, optstring)) != -1) {
+	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
-		switch(opt) {
+        switch(opt) {
 		case 'F':
 			opts->overlap_remap = 1;
 			break;
@@ -201,6 +208,11 @@ struct opts * opts_parse(int argc, char **argv)
 		case 't':
 			opts->skip_tracking = 1;
 			break;
+        case 'I':
+            opts->start_transaction_id = atoi(optarg);
+            if(opts->start_transaction_id <= 0) 
+                opts->start_transaction_id = 1;
+            break;
 		default:
 			goto out_eval;
 			break;
