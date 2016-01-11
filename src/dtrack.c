@@ -486,7 +486,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	
     /* Check for overlaps of oldpath */
     uint8_t overlap_budget = dtrack_get_overlap_budget(dt, dst);
-    if(dt->overlap_remap && oldpath && overlap_budget) {
+    if(dt->overlap_remap && oldpath && overlap_budget &&
+        !req->from_transaction_id) { // Only detect overlap on detection
 
         logd(LOG_INFO,"%s: overlap_remap of %s\n",__func__, dst_str);
         start = clock();
