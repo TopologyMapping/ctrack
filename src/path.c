@@ -57,9 +57,9 @@ struct pathentry {
 };
 
 struct path_changes{      
-    uint8_t *hops_changes_old;
+    int *hops_changes_old;
     int num_hops_changes_old; 
-    uint8_t *hops_changes_new;
+    int *hops_changes_new;
     int num_hops_changes_new; 
     int gross_changes;   
 };                        
@@ -372,9 +372,9 @@ int path_length(const struct path *path) { return path->length; }
 struct pathhop* path_get_pathhop(struct path *path, uint8_t ttl) {
     return (ttl < path->length) ? path->hops[ttl] : NULL;
 }
-uint8_t* path_pc_changes_old(struct path_changes *pc) { return pc->hops_changes_old; }
+int* path_pc_changes_old(struct path_changes *pc) { return pc->hops_changes_old; }
 int path_pc_num_changes_old(struct path_changes *pc) {return pc->num_hops_changes_old;}
-uint8_t* path_pc_changes_new(struct path_changes *pc) { return pc->hops_changes_new; }
+int* path_pc_changes_new(struct path_changes *pc) { return pc->hops_changes_new; }
 int path_pc_num_changes_new(struct path_changes *pc) {return pc->num_hops_changes_new;}
 int path_pc_gross_changes(struct path_changes *pc) { return pc->gross_changes;}
 
@@ -390,12 +390,12 @@ static uint8_t path_get_ttl(const struct path *p, uint32_t ip) /* {{{ */
 static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
         int start_ttl_new, int end_ttl_new, struct path_changes *pc)
 {
-    uint8_t ttl;          
-    uint8_t* hops_changes;
+    int ttl;// -1 = source 
+    int* hops_changes;
 
     // Old
-    hops_changes = (uint8_t*)realloc(pc->hops_changes_old,            
-        (pc->num_hops_changes_old+end_ttl_old-start_ttl_old+1)*sizeof(uint8_t));
+    hops_changes = (int*)realloc(pc->hops_changes_old,            
+        (pc->num_hops_changes_old+end_ttl_old-start_ttl_old+1)*sizeof(int));
     if(!hops_changes) goto out_old;
     pc->hops_changes_old = hops_changes;                              
 
@@ -405,8 +405,8 @@ static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
     }                                                
 
     // New
-    hops_changes = (uint8_t*)realloc(pc->hops_changes_new,            
-        (pc->num_hops_changes_new+end_ttl_new-start_ttl_new+1)*sizeof(uint8_t));
+    hops_changes = (int*)realloc(pc->hops_changes_new,            
+        (pc->num_hops_changes_new+end_ttl_new-start_ttl_new+1)*sizeof(int));
     if(!hops_changes) goto out_new;
     pc->hops_changes_new = hops_changes;                              
 

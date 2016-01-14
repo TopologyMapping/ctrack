@@ -40,9 +40,9 @@ uint8_t path_detect_overlap(struct path *p, struct pathhop *hop);
 
 /* path_changes handles. */                        
 void path_pc_destroy(struct path_changes *pc);     
-uint8_t* path_pc_changes_old(struct path_changes *pc); 
+int* path_pc_changes_old(struct path_changes *pc); 
 int path_pc_num_changes_old(struct path_changes *pc);  
-uint8_t* path_pc_changes_new(struct path_changes *pc); 
+int* path_pc_changes_new(struct path_changes *pc); 
 int path_pc_num_changes_new(struct path_changes *pc);  
 int path_pc_gross_changes(struct path_changes *pc);
 

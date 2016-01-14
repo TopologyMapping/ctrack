@@ -548,7 +548,7 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
     struct dlist *got_queued = dlist_create();
     
     struct path_changes *pc = path_diff(oldpath, newpath, 0);
-    uint8_t *hops_changes = path_pc_changes_old(pc);
+    int *hops_changes = path_pc_changes_old(pc);
     int num_hops_changes = path_pc_num_changes_old(pc);
     int char_read;
 
@@ -561,6 +561,10 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
     char *timestr = dtrack_ident_str();
     for(int i = 0; i < num_hops_changes; i++) {
         uint8_t ttl_changed = hops_changes[i];
+        
+        // Check if path split at source.
+        if(ttl_changed < 0) continue;
+        
         struct pathhop *hop = path_get_pathhop(oldpath,ttl_changed);
         
         // Check if path joined at end.
@@ -668,10 +672,10 @@ static void dtrack_overlap_output(struct dlist *already_queued, /* {{{ */
     char *ttls_ptr_new = ttls_new;
     
     int num_hops_changes_old = path_pc_num_changes_old(pc);
-    uint8_t *hops_changes_old = path_pc_changes_old(pc);
+    int *hops_changes_old = path_pc_changes_old(pc);
     
     int num_hops_changes_new = path_pc_num_changes_new(pc);
-    uint8_t *hops_changes_new = path_pc_changes_new(pc);
+    int *hops_changes_new = path_pc_changes_new(pc);
 
     int gross_changes = path_pc_gross_changes(pc);
 
