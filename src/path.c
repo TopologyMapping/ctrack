@@ -889,6 +889,8 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 			flowids, &iface->rttmin, &iface->rttavg,
 			&iface->rttmax, &iface->rttvar, flags);
    
+    if(r < 6) goto out_iface;
+    if(!inet_pton(AF_INET, addr, &iface->ip)) goto out_iface;
 
 	{
 		int ids[256];
