@@ -24,6 +24,7 @@
 #define DTRACK_PROBE_STATUS_CHANGE 1
 #define OVERLAP_STR_BUF 262144
 #define OVERLAP_BUDGET_CHARGE 1
+#define OVERLAP_MAX_CHARGE 5
 #define REFRESH_OVERLAP_INTERVAL 21600
 
 /*****************************************************************************
@@ -120,6 +121,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
    
     /* Overlap budget management. */
     dt->overlap_budget = malloc(dt->dstcnt * sizeof(uint8_t));
+    for(int i = 0; i < dt->dstcnt; ++i) dt->overlap_budget[i] = 0;
     dtrack_reset_overlap_budget(dt);
     clock_gettime(CLOCK_REALTIME, &dt->tstamp_overlap_refresh);
 
@@ -958,7 +960,6 @@ void dtrack_update_transaction_id(struct dtrack *dt){ /* {{{ */
 } /* }}} */
 
 static void dtrack_refresh_overlap_budget(struct dtrack *dt){ /* {{{ */
-    
 
     struct timespec now, diff;
     
@@ -981,8 +982,11 @@ static void dtrack_refresh_overlap_budget(struct dtrack *dt){ /* {{{ */
 static void dtrack_reset_overlap_budget(struct dtrack *dt){ /* {{{ */
     logd(LOG_INFO,"%s: overlap budget reseting\n",__func__);
     
-    for(int i = 0; i < dt->dstcnt; ++i)
-        dt->overlap_budget[i] = OVERLAP_BUDGET_CHARGE;
+    for(int i = 0; i < dt->dstcnt; ++i){
+        if(dt->overlap_budget[i] < OVERLAP_MAX_CHARGE) {
+            dt->overlap_budget[i] += OVERLAP_BUDGET_CHARGE;
+        }
+    }
 } /* }}} */
 
 static uint8_t dtrack_get_overlap_budget(struct dtrack *dt, 
