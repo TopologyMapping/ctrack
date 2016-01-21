@@ -493,8 +493,12 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
         logd(LOG_INFO,"%s: overlap_remap of %s\n",__func__, dst_str);
         start = clock();
-        
-        dtrack_retrace_overlap_dsts(oldpath, newpath, dst, vt, req);
+       
+        struct path *oldpath_copy = path_create_copy(oldpath);
+	struct path *newpath_copy = path_create_copy(newpath); 
+        dtrack_retrace_overlap_dsts(oldpath_copy, newpath_copy, dst, vt, req);
+	path_destroy(oldpath_copy);
+	path_destroy(newpath_copy);
         dtrack_set_overlap_budget(dt, dst, overlap_budget-1);
     
         end = clock();
@@ -548,8 +552,11 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
     struct dtrack *dt = (struct dtrack *)vt;
     struct dlist *already_queued = dlist_create();
     struct dlist *got_queued = dlist_create();
-    
-    struct path_changes *pc = path_diff(oldpath, newpath, 0);
+   
+    uint32_t flags = PATH_DIFF_FLAG_FIX_STARS | 
+        PATH_DIFF_FLAG_FILL_MISSING;
+
+    struct path_changes *pc = path_diff(oldpath, newpath, flags);
     int *hops_changes = path_pc_changes_old(pc);
     int num_hops_changes = path_pc_num_changes_old(pc);
     int char_read;
@@ -562,7 +569,7 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
     intersection_output[0] = '\0';
     char *timestr = dtrack_ident_str();
     for(int i = 0; i < num_hops_changes; i++) {
-        uint8_t ttl_changed = hops_changes[i];
+        int ttl_changed = hops_changes[i];
         
         // Check if path split at source.
         if(ttl_changed < 0) continue;
