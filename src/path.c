@@ -70,7 +70,8 @@ static uint8_t path_get_ttl(const struct path *p, uint32_t ip);
 static void path_update_changes(int start_ttl_old, int end_ttl_old,
     int start_ttl_new, int end_ttl_new, struct path_changes *ttls_changed);
 
-
+static void path_diff_fix_branch_join(struct path *p1, struct path *p2, 
+        int *i1, int *i2, int *j1, int *j2);
 static void path_check_reachability(struct path *p);
 static void path_remove_end_stars(struct path *p);
 static void path_set_hop(struct path *p, int ttl, struct pathhop *h);
@@ -287,8 +288,11 @@ struct path_changes* path_diff(struct path *p1, struct path *p2, /* {{{ */
 		if(flags & PATH_DIFF_FLAG_FIX_STARS) {
 			path_diff_fix_stars(p1, p2, &i1, &i2, &j1, &j2, flags);
 		}
-		if(j1 > i1 || j2 > i2){ 
-            path_update_changes(i1-1, j1, i2-1, j2, pc);
+
+		if(j1 > i1 || j2 > i2){
+            i1--; i2--; // include branch
+            path_diff_fix_branch_join(p1, p2, &i1, &i2, &j1, &j2);
+            path_update_changes(i1, j1, i2, j2, pc);
             pc->gross_changes++;
         }
 		i1 = j1-1; /* i1 is incremented by the for loop */
@@ -381,6 +385,24 @@ int path_pc_gross_changes(struct path_changes *pc) { return pc->gross_changes;}
 /*****************************************************************************
  * static implementations
  ****************************************************************************/
+
+static void path_diff_fix_branch_join(struct path *p1, struct path *p2, 
+        int *i1, int *i2, int *j1, int *j2){
+    while(*i1 >= 0 && *i2 >= 0 && pathhop_star(p1->hops[*i1]) && 
+        pathhop_star(p2->hops[*i2])) {
+        (*i1)--; (*i2)--;
+    }
+    while(*j1 < p1->length && *j2 < p2->length && pathhop_star(p1->hops[*j1]) && 
+        pathhop_star(p2->hops[*j2])) {
+        (*j1)++; (*j2)++;
+    }
+    if(*i1 < 0) *i1 = 0;
+    if(*i2 < 0) *i2 = 0;
+    if(*j1 >= p1->length) *j1 = p1->length;
+    if(*j2 >= p2->length) *j2 = p2->length;
+
+}
+
 static uint8_t path_get_ttl(const struct path *p, uint32_t ip) /* {{{ */
 {
     struct iface *iface_target = pavl_find(p->ifaces,&ip); 
@@ -395,7 +417,7 @@ static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
 
     // Old
     hops_changes = (int*)realloc(pc->hops_changes_old,            
-        (pc->num_hops_changes_old+end_ttl_old-start_ttl_old+1)*sizeof(int));
+        (pc->num_hops_changes_old+end_ttl_old-start_ttl_old+2)*sizeof(int));
     if(!hops_changes) goto out_old;
     pc->hops_changes_old = hops_changes;                              
 
@@ -404,9 +426,13 @@ static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
         pc->num_hops_changes_old++;                      
     }                                                
 
+    // Delimiter
+    pc->hops_changes_old[pc->num_hops_changes_old] = -4;    
+    pc->num_hops_changes_old++;
+
     // New
     hops_changes = (int*)realloc(pc->hops_changes_new,            
-        (pc->num_hops_changes_new+end_ttl_new-start_ttl_new+1)*sizeof(int));
+        (pc->num_hops_changes_new+end_ttl_new-start_ttl_new+2)*sizeof(int));
     if(!hops_changes) goto out_new;
     pc->hops_changes_new = hops_changes;                              
 
@@ -415,6 +441,10 @@ static void path_update_changes(int start_ttl_old, int end_ttl_old, /* {{{ */
         pc->num_hops_changes_new++;                      
     }                                                
     
+    // Delimiter
+    pc->hops_changes_new[pc->num_hops_changes_new] = -4;    
+    pc->num_hops_changes_new++;    
+
     return;                                          
 
     out_old:                                          
@@ -597,7 +627,7 @@ void path_pc_destroy(struct path_changes *pc){ /* {{{ */
     free(pc);                                           
 } /* }}} */                                             
 
-/*********************strdup entire********************************************************
+/*****************************************************************************
  * pathhop implementations
  ****************************************************************************/
 static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */

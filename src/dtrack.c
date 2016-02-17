@@ -22,7 +22,7 @@
 
 #define DTRACK_PROBE_STATUS_MATCH 0
 #define DTRACK_PROBE_STATUS_CHANGE 1
-#define OVERLAP_STR_BUF 262144
+//#define OVERLAP_STR_BUF 262144
 #define OVERLAP_BUDGET_CHARGE 1
 #define OVERLAP_MAX_CHARGE 5
 #define REFRESH_OVERLAP_INTERVAL 21600
@@ -70,7 +70,6 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath,
 static char* dtrack_str_dst(void *dst);
 static char * dtrack_ident_str(void);
 
-static char * dtrack_ident_str(void);
 
 static int dtrack_cmp_dst(void *vd1, void *vd2, void *dummy);
 static char* dtrack_str_dst(void *dst);
@@ -78,7 +77,7 @@ static char* dtrack_str_dst(void *dst);
 static void dtrack_overlap_output(struct dlist *already_queued, 
         struct dlist *got_queued, uint32_t dst, char* timestr,                
         struct path_changes *pc, struct path *oldpath, struct path *newpath,  
-        void *vt, struct probereq * req, char *intersection_output);
+        void *vt, struct probereq * req /*, char *intersection_output */);
 
 static void dtrack_refresh_overlap_budget(struct dtrack *dt);
 static void dtrack_reset_overlap_budget(struct dtrack *dt);
@@ -563,11 +562,10 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
 
    
     /* stores the intersection of ttl changed with all destinations */
-    char *intersection_output = (char*) malloc(sizeof(char) * OVERLAP_STR_BUF);
-    char *intersection_output_begin = intersection_output;
+    // char *intersection_output = (char*) malloc(sizeof(char) * OVERLAP_STR_BUF);
+    // char *intersection_output_begin = intersection_output;
 
-    intersection_output[0] = '\0';
-    char *timestr = dtrack_ident_str();
+    // intersection_output[0] = '\0';
     for(int i = 0; i < num_hops_changes; i++) {
         int ttl_changed = hops_changes[i];
         
@@ -585,8 +583,8 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
         
         /* Do not overlap stars */
         if(pathhop_star(hop)) continue;
-        char_read = sprintf(intersection_output, "%d|",ttl_changed);
-        intersection_output += char_read;
+        // char_read = sprintf(intersection_output, "%d|",ttl_changed);
+        // intersection_output += char_read;
         
         /* Detect overlap */
         for(int j = 0; j < dt->dstcnt; j++) {
@@ -596,15 +594,15 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
             // Check if path exists
             if((dt->dstlist[j] == dst) || !p) {
                 if(!p) logd(LOG_INFO, "%s: path does not exist\n", __func__);
-                char_read = sprintf(intersection_output, "255,");
-                intersection_output += char_read;
+                // char_read = sprintf(intersection_output, "255,");
+                // intersection_output += char_read;
                 continue;
             }
             
             /* Verify overlap */
             uint8_t ttl_overlap = path_detect_overlap(p,hop);
-            char_read = sprintf(intersection_output, "%d,",ttl_overlap);
-            intersection_output += char_read;
+            // char_read = sprintf(intersection_output, "%d,",ttl_overlap);
+            // intersection_output += char_read;
            
             /* If UINT8_MAX is found, no overlap occured*/
             if(ttl_overlap == UINT8_MAX) continue;
@@ -623,23 +621,24 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
             }
 
             /* Enqueue the dst. */
+            char *timestr = dtrack_ident_str();
             dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j],
                 ttl_overlap, timestr, dt->transaction_id, req->transaction_id);
             dtrack_update_transaction_id(dt);
             dlist_push_right(got_queued, &dt->dstlist[j]);
+            free(timestr);
         }
         
-        *(intersection_output-1) = ';';
+        // *(intersection_output-1) = ';';
     }
 
-    dtrack_overlap_output(already_queued, got_queued, dst, timestr,
-        pc, oldpath, newpath, vt, req, intersection_output_begin);
+    dtrack_overlap_output(already_queued, got_queued, dst, req->timestr,
+        pc, oldpath, newpath, vt, req /*, intersection_output_begin*/);
 
     path_pc_destroy(pc);
     dlist_destroy(already_queued, NULL);
     dlist_destroy(got_queued, NULL);
-    free(intersection_output_begin);
-    free(timestr);
+    // free(intersection_output_begin);
     
     return;
 } /* }}} */ 
@@ -647,7 +646,7 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
 static void dtrack_overlap_output(struct dlist *already_queued, /* {{{ */
     struct dlist *got_queued, uint32_t dst, char* timestr, 
     struct path_changes *pc, struct path *oldpath, struct path *newpath, 
-    void *vt, struct probereq * req, char *intersection_output)
+    void *vt, struct probereq * req /*, char *intersection_output */)
 {
     struct dtrack *dt = (struct dtrack *)vt;
 
@@ -690,29 +689,39 @@ static void dtrack_overlap_output(struct dlist *already_queued, /* {{{ */
 
     ttls_old[0] = '\0';
     int i;
-    for(i = 0 ; i < num_hops_changes_old; ++i)
+    for(i = 0 ; i < num_hops_changes_old; ++i) {
+        if(hops_changes_old[i] == -4){
+            ttls_ptr_old += sprintf(ttls_ptr_old, "#");
+            continue;
+        } 
         ttls_ptr_old += sprintf(ttls_ptr_old, "%d,", hops_changes_old[i]);
+    }
     ttls_ptr_old = ttls_old;
 
     ttls_new[0] = '\0';
-    for(i = 0 ; i < num_hops_changes_new; ++i)
+    for(i = 0 ; i < num_hops_changes_new; ++i){
+        if(hops_changes_new[i] == -4){
+            ttls_ptr_new += sprintf(ttls_ptr_new, "#");
+            continue;
+        }
         ttls_ptr_new += sprintf(ttls_ptr_new, "%d,", hops_changes_new[i]);
+    }
     ttls_ptr_new = ttls_new;
 
     if(strlen(ttls_ptr_old) == 0) ttls_ptr_old = "empty";
     if(strlen(ttls_ptr_new) == 0) ttls_ptr_new = "empty";
     if(!oldpath_str) oldpath_str = "empty";
     if(!newpath_str) newpath_str = "empty";
-    if(strlen(intersection_output) == 0) {
-        strcpy(intersection_output,"empty");
-    }
+    // if(strlen(intersection_output) == 0) {
+    //     strcpy(intersection_output,"empty");
+    // }
 
     int r = cyc_printf(dt->overlapfd, "%" PRIu64 " %" PRIu64 " %s %s %s %s\t"
-        "%s\t%s\t%d %s\t%d %s\t%d\t%s\n", 
+        "%s\t%s\t%d %s\t%d %s\t%d\n", 
         req->transaction_id, req->from_transaction_id, timestr, dst_str, 
         already_queued_str, got_queued_str, oldpath_str, newpath_str, 
         num_hops_changes_old, ttls_ptr_old, num_hops_changes_new, ttls_ptr_new, 
-        gross_changes, intersection_output);
+        gross_changes /*, intersection_output */);
 
     if(!r) loge(LOG_DEBUG, __FILE__, __LINE__);
 
