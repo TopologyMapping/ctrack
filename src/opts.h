@@ -65,8 +65,6 @@ struct opts {
 	 * recently changed. */
 	int overlap_remap;
     
-    /* Verifies if there is a start transaction*/
-    uint64_t start_transaction_id;
 };
 
 /* prints command line parameter information. */
