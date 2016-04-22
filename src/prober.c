@@ -223,7 +223,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
  ****************************************************************************/
 struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 		uint8_t ttl, const char *timestr, const char *hopstr,
-        const char *from_timestr)
+        int64_t transaction_id, int64_t from_transaction_id)
 {
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);
@@ -233,8 +233,9 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	assert(ttl < 64);
 	req->ttl = ttl;
 	req->timestr = strdup(timestr);
-    req->from_timestr = strdup(from_timestr);
-	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
+	req->transaction_id = transaction_id;
+    req->from_transaction_id = from_transaction_id;
+    if(!req->timestr) logea(__FILE__, __LINE__, NULL);
 	req->hopstr = NULL;
 	if(hopstr) {
 		assert(PROBER_REMAP_REMAPRT & request);
@@ -248,7 +249,6 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 void prober_request_destroy(struct probereq *req)/*{{{*/
 {
 	free(req->timestr);
-    free(req->from_timestr);
 	if(req->hopstr) free(req->hopstr);
 	free(req);
 }/*}}}*/

@@ -64,7 +64,7 @@ void wait_forever(void)
 int main(int argc, char **argv)
 {
 	log_init(LOG_EXTRA, "dtrack.log.txt", 1, 1024*1024*128);
-	logd(LOG_INFO, "ctrack v1.0\n");
+	logd(LOG_INFO, "ctrack v1.4\n");
 
 	srand48(time(NULL));
 

@@ -64,7 +64,9 @@ struct opts {
 	/* Forces DTrack remap all destinations that contains a hop
 	 * recently changed. */
 	int overlap_remap;
-    
+   
+     /* Verifies if there is a start transaction*/
+    uint64_t start_transaction_id;
 };
 
 /* prints command line parameter information. */
