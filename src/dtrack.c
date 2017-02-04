@@ -891,11 +891,12 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
         int64_t from_transaction_id)
 {
 	char *pstr = path_tostr(newpath);
+	char *timestr_store = dtrack_ident_str();
 	logd(LOG_INFO, "new path: %s\n", pstr);
 	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
 	if(dt->pathfd) {
-			if(!cyc_printf(dt->pathfd, "%" PRIu64 " %" PRIu64 " %s %s %s\n", 
-                transaction_id, from_transaction_id, timestr, tool, pstr))
+			if(!cyc_printf(dt->pathfd, "%" PRIu64 " %" PRIu64 " %s %s %s %s\n", 
+                transaction_id, from_transaction_id, timestr, timestr_store, tool, pstr))
                 loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
 	free(pstr);
@@ -905,15 +906,16 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 		const struct path *p, uint8_t ttl, uint8_t flowid,
         uint32_t hop, int status, const char *timestr) 
 {
-	char daddr[INET_ADDRSTRLEN] = "0.0.0.0";
+	char *timestr_store = dtrack_ident_str();
+    char daddr[INET_ADDRSTRLEN] = "0.0.0.0";
 	char haddr[INET_ADDRSTRLEN] = "0.0.0.0";
 	char line[4096];
 	uint32_t dst = path_dst(p);
 	inet_ntop(AF_INET, &dst, daddr, INET_ADDRSTRLEN);
 	inet_ntop(AF_INET, &hop, haddr, INET_ADDRSTRLEN);
-    snprintf(line, 4096, "change=%d time=%s dst=%s"
+    snprintf(line, 4096, "change=%d t_enq=%s t_sto=%s dst=%s"
             " ttl=%d flow=%d resp=%s",
-            status, timestr, daddr, (int)ttl, 
+            status, timestr, timestr_store, daddr, (int)ttl, 
             (int)flowid, haddr);
 	logd(LOG_INFO, "%s\n", line);
 	if(dt->probefd) {
