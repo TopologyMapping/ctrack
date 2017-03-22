@@ -561,12 +561,19 @@ static void dtrack_retrace_overlap_dsts(struct path *oldpath, /* {{{ */
     int num_hops_changes = path_pc_num_changes_old(pc);
     int char_read;
     
+    detection = 0;
     for(int i = 0; i < num_hops_changes; i++) {
         int ttl_changed = hops_changes[i];
         
         // Check if path split at source.
-        if(ttl_changed < 0) continue;
+        if(ttl_changed == -1) continue;
         
+        // New detection
+        if(ttl_changed == -4) {
+            detection += 1;
+            continue;
+        }
+
         struct pathhop *hop = path_get_pathhop(oldpath,ttl_changed);
         
         // Check if path joined at end.
