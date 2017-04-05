@@ -658,7 +658,8 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
             free(timestr);
         }
     }
-    
+   
+    // Clean up
     for(int j = 0; j < dt->dstcnt; j++)
         free(intersections[j].intersects);
     free(intersections);
@@ -932,6 +933,7 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
                 transaction_id, from_transaction_id, timestr, timestr_store, tool, pstr))
                 loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
+    free(timestr_store);
 	free(pstr);
 } /* }}} */
 
@@ -958,6 +960,7 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 			loge(LOG_DEBUG, __FILE__, __LINE__);
 		}
 	}
+    free(timestr_store);
 	return;
 } /* }}} */
 
