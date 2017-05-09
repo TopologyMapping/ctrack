@@ -28,10 +28,10 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf("         -s FILE -S SECS -p PATH\n");
+printf("-s FILE -S SECS -p PATH\n");
 printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
 printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
-printf("         [-H FLOAT] [-G]\n");
+printf("         [-H FLOAT] [-G] [-E FILE]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -55,13 +55,14 @@ printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
+printf("\t-E FILE\t\temulate DTrack on traces in FILE [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:G";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:GE:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -88,6 +89,7 @@ struct opts * opts_parse(int argc, char **argv)
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
+	opts->emulator_paths_fn = NULL;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		struct stat statbuf;
@@ -191,6 +193,11 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'G':
 			opts->homogeneous_rates = 1;
+		case 'E':
+			stat(optarg, &statbuf);
+			if(!S_ISREG(statbuf.st_mode)) goto out_eval;
+			opts->emulator_paths_fn = strdup(optarg);
+			if(!opts->emulator_paths_fn) logea(__FILE__, __LINE__, NULL);
 			break;
 		case 't':
 			opts->skip_tracking = 1;

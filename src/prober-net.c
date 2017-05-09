@@ -14,15 +14,11 @@
 #include "prober.h"
 
 #define PROBER_MAX_PARISTR_TRIES 3
-#define PATH_STR_BUF 65535
 
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
-struct prober {
-	prober_probe_cb probe_cb;
-	prober_trace_cb trace_cb;
-	void *cb_data;
+struct prober_net {
 	struct confirm *confirm;
 	char *paristr_path;
 	char *remaprt_path;
@@ -30,6 +26,30 @@ struct prober {
 	char *iface;
 	int refcnt;
 };
+
+static void prober_destroy(struct prober *p);
+
+/* uses the confirm module to send a probe to a given [dst], [ttl], using a
+ * given [flowid]. when an answer is received (or when all retransmissions
+ * timeout), the [probe_cb] callback is called. */
+static void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl,
+		uint8_t flowid);
+
+/* this runs paristr or remaprt towards [req->dst]. when they finish the
+ * [p->trace_cb] callback will be called. */
+static void prober_remap(struct prober *p, const struct probereq *req);
+
+/* this function duplicates timestr */
+static struct probereq * prober_request_create(int request, uint32_t dst,
+		uint8_t ttl, const char *timestr, const char *hopstr);
+static void prober_request_destroy(struct probereq *req);
+static void prober_request_destroy_map(void *key, void *value, void *dummy);
+static int prober_request_cmp_dst(const void *r1, const void *r2, void *dummy);
+
+static void prober_probe_reply(struct confirm_query *q);
+static void * prober_trace_thread(void *vdata);
+static void * prober_remap_thread(void *vdata);
+static char * prober_read_file(const char *fn, int *nprobes);
 
 struct tracedata {
 	struct prober *prober;
@@ -40,62 +60,79 @@ struct tracedata {
 	uint8_t ttl;
 };
 
-static void prober_probe_reply(struct confirm_query *q);
-static void * prober_trace_thread(void *vdata);
-static void * prober_remap_thread(void *vdata);
-static char * prober_read_file(const char *fn, int *nprobes);
-
-static struct tracedata * prober_tracedata_create(struct prober *prober,
+static struct tracedata * prober_tracedata_create(struct prober *p,
 		int tool, const struct probereq *req);
 static void prober_tracedata_destroy(struct tracedata *data);
 
 /*****************************************************************************
  * public implementations
  ****************************************************************************/
-struct prober * prober_create(const struct opts *opts, /* {{{ */
+struct prober * prober_network_create(const struct opts *opts, /* {{{ */
 		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
-	struct prober *prober = malloc(sizeof(struct prober));
-    if(!prober) logea(__FILE__, __LINE__, NULL);
+	struct prober *prober = malloc(sizeof(*prober));
+	if(!prober) logea(__FILE__, __LINE__, NULL);
+
+	prober->destroy = prober_destroy;
+	prober->probe = prober_probe;
+	prober->remap = prober_remap;
+	prober->request_create = prober_request_create;
+	prober->request_destroy = prober_request_destroy;
+	prober->request_destroy_map = prober_request_destroy_map;
+	prober->request_cmp_dst = prober_request_cmp_dst;
+
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(opts->iface, opts->icmpid);
-	prober->paristr_path = strdup(opts->paristr_path);
-	if(opts->remaprt_path != NULL){
-		prober->remaprt_path = strdup(opts->remaprt_path);
-		prober->remaprt_icmpid = opts->icmpid + 1;
-	}
-	prober->iface = strdup(opts->iface);
 
-	if(!prober->paristr_path) logea(__FILE__, __LINE__, NULL);
-	prober->refcnt = 0;
+	struct prober_net *pn = malloc(sizeof(*pn));
+	if(!pn) logea(__FILE__, __LINE__, NULL);
+	prober->prober_data = pn;
+
+	pn->confirm = confirm_create(opts->iface, opts->icmpid);
+	pn->paristr_path = strdup(opts->paristr_path);
+	if(!pn->paristr_path) logea(__FILE__, __LINE__, NULL);
+	if(opts->remaprt_path != NULL){
+		pn->remaprt_path = strdup(opts->remaprt_path);
+		if(!pn->remaprt_path) logea(__FILE__, __LINE__, NULL);
+		pn->remaprt_icmpid = opts->icmpid + 1;
+	}
+	pn->iface = strdup(opts->iface);
+	pn->refcnt = 0;
+
 	return prober;
 } /* }}} */
 
-void prober_destroy(struct prober *p) { /* {{{ */
-	if(p->refcnt != 0) {
+/*****************************************************************************
+ * static implementations
+ ****************************************************************************/
+static void prober_destroy(struct prober *p) { /* {{{ */
+	struct prober_net *pn = p->prober_data;
+	if(pn->refcnt != 0) {
 		logd(LOG_DEBUG, "%s: refcnt != 0\n", __func__);
 		return;
 	}
-	confirm_destroy(p->confirm);
-	free(p->paristr_path);
-	free(p->remaprt_path);
-	free(p->iface);
+	confirm_destroy(pn->confirm);
+	free(pn->paristr_path);
+	free(pn->remaprt_path);
+	free(pn->iface);
+	free(pn);
 	free(p);
 } /* }}} */
 
-void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
+static void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
 		uint8_t flowid)
 {
+	struct prober_net *pn = p->prober_data;
 	struct confirm_query *q = confirm_query_create(dst, ttl, flowid);
 	q->cb = prober_probe_reply;
 	q->data = p;
-	p->refcnt++;
-	confirm_query(p->confirm, q);
+	pn->refcnt++;
+	confirm_query(pn->confirm, q);
 } /* }}} */
 
-void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
+static void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 {
+	struct prober_net *pn = p->prober_data;
 	struct tracedata *data;
 	pthread_t tracer;
 	if(PROBER_REMAP_REMAPRT & req->request) {
@@ -103,7 +140,7 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
-		p->refcnt++;
+		pn->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
 	if(PROBER_REMAP_PARISTR & req->request) {
@@ -111,7 +148,7 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
-		p->refcnt++;
+		pn->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
 } /* }}} */
@@ -122,14 +159,14 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 	char ipaddr[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &(q->dst), dstaddr, INET_ADDRSTRLEN);
 	inet_ntop(AF_INET, &(q->ip), ipaddr, INET_ADDRSTRLEN);
-
 	logd(LOG_EXTRA, "query dst %s ttl %d flowid %d -> %s\n", dstaddr,
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
+	struct prober_net *pn = p->prober_data;
 	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data);
 	confirm_query_destroy(q);
-	p->refcnt--;
+	pn->refcnt--;
 	return;
 } /* }}} */
 
@@ -165,11 +202,12 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
 
-	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,
-			data->prober->cb_data);
+	struct prober *prober = data->prober;
+	struct prober_net *pn = prober->prober_data;
+	prober->trace_cb(buf, data->dst, data->tool, nprobes, prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
-	data->prober->refcnt--;
+	pn->refcnt--;
 	prober_tracedata_destroy(data);
 	pthread_exit((void *)0);
 } /* }}} */
@@ -221,7 +259,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
 /*****************************************************************************
  * probereq implementations
  ****************************************************************************/
-struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
+static struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 		uint8_t ttl, const char *timestr, const char *hopstr)
 {
 	struct probereq *req = malloc(sizeof(*req));
@@ -243,19 +281,19 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	return req;
 }/*}}}*/
 
-void prober_request_destroy(struct probereq *req)/*{{{*/
+static void prober_request_destroy(struct probereq *req)/*{{{*/
 {
 	free(req->timestr);
 	if(req->hopstr) free(req->hopstr);
 	free(req);
 }/*}}}*/
 
-void prober_request_destroy_map(void *key, void *value, void *dummy)/*{{{*/
+static void prober_request_destroy_map(void *key, void *value, void *dummy)/*{{{*/
 {
 	prober_request_destroy((struct probereq *)value);
 }/*}}}*/
 
-int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
+static int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
 {
 	struct probereq *r1 = (struct probereq *)vr1;
 	struct probereq *r2 = (struct probereq *)vr2;
@@ -269,6 +307,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		struct prober *prober, int tool, const struct probereq *req)
 {
 	const int CMDLINE_LEN = 24000;
+	struct prober_net *pn = prober->prober_data;
 	struct tracedata *data = malloc(sizeof(*data));
 	if(!data) logea(__FILE__, __LINE__, NULL);
 	data->prober = prober;
@@ -296,9 +335,9 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
-				prober->remaprt_path, prober->iface,
+				pn->remaprt_path, pn->iface,
 				req->hopstr, addr, req->ttl,
-				prober->remaprt_icmpid, data->outfile);
+				pn->remaprt_icmpid, data->outfile);
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}
@@ -310,7 +349,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
-				prober->paristr_path, addr, data->outfile);
+				pn->paristr_path, addr, data->outfile);
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}

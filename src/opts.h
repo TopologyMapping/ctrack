@@ -60,6 +60,8 @@ struct opts {
 	int num_path_aliases;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
+	/* paths file to use for emulation (-E) */
+	char *emulator_paths_fn;
 };
 
 /* prints command line parameter information. */

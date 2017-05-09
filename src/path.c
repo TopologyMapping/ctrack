@@ -330,6 +330,31 @@ void path_fix_src(struct path *newpath, const struct path *oldpath) {
 }
 int path_length(const struct path *path) { return path->length; }
 
+uint32_t path_ip(const struct path *p, int ttl, int flowid)/*{{{*/
+{
+	if(ttl >= p->length) return UINT32_MAX;
+
+	struct pathhop *hop = p->hops[ttl];
+	if(hop->nifaces == 1) return hop->ifaces[0]->ip;
+
+	for(int i = 0; i < hop->nifaces; i++) {
+		struct iface *iff = hop->ifaces[i];
+		for(int j = 0; iff->nflowids; j++) {
+			if((int)flowid == iff->flowids[j]) {
+				return iff->ip;
+			}
+		}
+	}
+
+	/* Return smallest IP as last resort: */
+	return hop->ifaces[0]->ip;
+}/*}}}*/
+
+struct pathhop * path_hop(const struct path *p, int ttl) {/*{{{*/
+	if(ttl >= p->length) return NULL;
+	return p->hops[ttl];
+}/*}}}*/
+
 /*****************************************************************************
  * static implementations
  ****************************************************************************/
@@ -648,6 +673,8 @@ static void pathhop_dst_first(struct pathhop *h, uint32_t dst) /* {{{ */
 			iface_cmp_ip_qsort);
 } /* }}} */
 
+int pathhop_nifaces(const struct pathhop *h) { return h->nifaces; }
+
 /*****************************************************************************
  * iface implementations
  ****************************************************************************/
@@ -868,6 +895,16 @@ int pathdb_naliases(struct pathdb *db, uint32_t dst) /* {{{ */
 	struct pathentry *e = pathdb_init_dst(db, dst);
 	return e->maxalias;
 } /* }}} */
+
+struct path * pathdb_get_current(struct pathdb *db, uint32_t dst)/*{{{*/
+{
+	struct pathentry *pe = pathdb_init_dst(db, dst);
+	if(dlist_empty(pe->dl)) goto out_nopath;
+	return dlist_get_index(pe->dl, -1);
+
+	out_nopath:
+	logea(__FILE__, __LINE__, "no previous path measurement");
+}/*}}}*/
 
 int pathdb_cmp_path(void *p1, void *p2, void *dummy) /* {{{ */
 {

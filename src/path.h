@@ -40,6 +40,10 @@ struct pavl_table * path_interfaces(const struct path *p);
 int path_alias(const struct path *p);
 void path_alias_set(struct path *p, int alias);
 void path_fix_src(struct path *newpath, const struct path *oldpath);
+uint32_t path_ip(const struct path *p, int ttl, int flowid);
+
+struct pathhop *path_hop(const struct path *p, int ttl);
+int pathhop_nifaces(const struct pathhop *h);
 
 struct iface * iface_create_copy(const struct iface *origin);
 void iface_destroy(struct iface *iface);
@@ -63,5 +67,6 @@ void pathdb_destroy(struct pathdb *db);
 void pathdb_alias(struct pathdb *db, struct path *p);
 /* this function will return how many aliases we've seen to a dst. */
 int pathdb_naliases(struct pathdb *db, uint32_t dst);
+struct path * pathdb_get_current(struct pathdb *db, uint32_t dst);
 
 #endif

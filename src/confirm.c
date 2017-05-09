@@ -17,6 +17,7 @@
 #include "sender.h"
 #include "timespec.h"
 #include "confirm.h"
+#include "virttime.h"
 
 #define EVENT_QUERY 1
 #define EVENT_SENDPACKET 2
@@ -413,7 +414,7 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	if(pavl_find(conf->queries, query)) goto out_dup;
 
 	query->trynum = 0;
-	clock_gettime(CLOCK_REALTIME, &query->start);
+	vt_clock_gettime(CLOCK_REALTIME, &query->start);
 	pavl_assert_insert(conf->queries, query);
 
 	struct event *newev = event_create(EVENT_SENDPACKET, query);

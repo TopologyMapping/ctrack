@@ -19,6 +19,7 @@
 #include "alloc.h"
 #include "curlpost.h"
 #include "cyc.h"
+#include "virttime.h"
 
 #define DTRACK_PROBE_STATUS_MATCH 0
 #define DTRACK_PROBE_STATUS_CHANGE 1
@@ -76,7 +77,6 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->budgetfix = 0;
 	dt->minperiod = opts->min_probe_period;
 	dt->maxperiod = opts->max_probe_period;
-	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
 	dt->flags = 0;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
@@ -102,7 +102,14 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 
 	dt->alloc = alloc_create(opts, dt->tstamp);
 	if(!dt->alloc) goto out_pathdb;
-	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
+
+	if(opts->emulator_paths_fn != NULL) {
+		dt->prober = prober_emulator_create(opts, dtrack_probe_cb,
+				dtrack_trace_cb, dt);
+	} else {
+		dt->prober = prober_network_create(opts, dtrack_probe_cb,
+				dtrack_trace_cb, dt);
+	}
 	if(!dt->prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
@@ -159,7 +166,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->budgetfix = 0;
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
-	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
+	vt_clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
 
 	return dt;
@@ -176,7 +183,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	seq_destroy(dt->seq);
 	out_prober:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-	prober_destroy(dt->prober);
+	dt->prober->destroy(dt->prober);
 	out_alloc:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	alloc_destroy(dt->alloc);
@@ -221,14 +228,14 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	if(dt->newpath_post) free(dt->newpath_post);
 	rmpcost_destroy(dt->rmpcost);
 	seq_destroy(dt->seq);
-	prober_destroy(dt->prober);
+	map_destroy(dt->retrace_all, dt->prober->request_destroy_map);
+	map_destroy(dt->retrace_curr, dt->prober->request_destroy_map);
+	dt->prober->destroy(dt->prober);
 	alloc_destroy(dt->alloc);
 	pathdb_destroy(dt->pathdb);
 	map_destroy(dt->dst2path, dtrack_dst2path_free);
 	map_destroy(dt->iface2info, dtrack_iface2info_free);
-	map_destroy(dt->retrace_curr, prober_request_destroy_map);
 	dlist_destroy(dt->retrace_fifo, free);
-	map_destroy(dt->retrace_all, prober_request_destroy_map);
 	free(dt->dstlist);
 	free(dt);
 } /* }}} */
@@ -298,7 +305,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	int flowid = iface_random_flowid(iffmin);
 	if(iface_ttl(iffmin)+1 >= MAX_PATH_LENGTH) goto out_toolong;
 	dt->pending_probes++;
-	prober_probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
+	dt->prober->probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
 	iiffmin->tstamp = dt->tstamp;
 
 	return;
@@ -324,20 +331,20 @@ static void dtrack_sleep(struct dtrack *dt) /* {{{ */
 				__func__, dt->budgetfix);
 		timespec_fromdouble(1.0/dt->budget, &aux);
 		timespec_add(dt->tstamp, aux, &dt->tstamp);
-		clock_gettime(CLOCK_REALTIME, &now);
+		vt_clock_gettime(CLOCK_REALTIME, &now);
 		if(timespec_cmp(dt->tstamp, now) <= 0) continue;
 		timespec_sub(dt->tstamp, now, &aux);
 		pthread_mutex_unlock(&dt->mutex);
 		logd(LOG_EXTRA, "%s:%d: sleeping\n", __FILE__, __LINE__);
 		timespec_logl(LOG_EXTRA, aux);
-		nanosleep(&aux, NULL);
+		vt_nanosleep(&aux, NULL);
 		pthread_mutex_lock(&dt->mutex);
 	}
 
 	double budget = dt->budgetctrl ? dt->budget : dt->budgetfull;
 	timespec_fromdouble(1.0/budget, &aux);
 	timespec_add(dt->tstamp, aux, &dt->tstamp);
-	clock_gettime(CLOCK_REALTIME, &now);
+	vt_clock_gettime(CLOCK_REALTIME, &now);
 	if(timespec_cmp(dt->tstamp, now) <= 0) {
 		logd(LOG_WARN, "%s:%d: late probe.\n", __FILE__, __LINE__);
 		return;
@@ -347,7 +354,7 @@ static void dtrack_sleep(struct dtrack *dt) /* {{{ */
 	pthread_mutex_unlock(&dt->mutex);
 	logd(LOG_EXTRA, "%s:%d: sleeping\n", __FILE__, __LINE__);
 	timespec_logl(LOG_EXTRA, aux);
-	nanosleep(&aux, NULL);
+	vt_nanosleep(&aux, NULL);
 	pthread_mutex_lock(&dt->mutex);
 } /* }}} */
 
@@ -437,7 +444,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	if(!req->pending) {
 		map_assert_delete(dt->retrace_curr, &dst);
 		map_assert_delete(dt->retrace_all, &dst);
-		prober_request_destroy(req);
+		dt->prober->request_destroy(req);
 	}
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
@@ -456,12 +463,13 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 
 	struct probereq *req;
 	if(tools == PROBER_REMAP_PARISTR || path_length(p) <= 4) {
-		req = prober_request_create(PROBER_REMAP_PARISTR,
+		req = dt->prober->request_create(PROBER_REMAP_PARISTR,
 				dst, ttl+1 /*ignored*/, timestr, NULL);
 	} else {
 		assert(PROBER_REMAP_REMAPRT & tools);
 		char *hopstr = path_tohopstr(p);
-		req = prober_request_create(tools, dst, ttl+1, timestr, hopstr);
+		req = dt->prober->request_create(tools, dst, ttl+1, timestr,
+				hopstr);
 		free(hopstr);
 	}
 
@@ -481,7 +489,7 @@ static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
 	dtrack_budget_remap_start(dt, req);
 	map_assert_insert(dt->retrace_curr, &(req->dst), req);
-	prober_remap(dt->prober, req);
+	dt->prober->remap(dt->prober, req);
 	return;
 } /* }}} */
 
@@ -491,7 +499,7 @@ static void dtrack_budget_remap_start(struct dtrack *dt,/*{{{*/
 	struct rmpdata *rd = malloc(sizeof(struct rmpdata));
 	if(!rd) logea(__FILE__, __LINE__, NULL);
 	req->data = rd;
-	clock_gettime(CLOCK_REALTIME, &rd->start);
+	vt_clock_gettime(CLOCK_REALTIME, &rd->start);
 	rd->rate = rmpcost_rate(dt->rmpcost);
 	/* minimum probing rate of once per minute so the main loop runs */
 	double maxrate = dt->budget - 0.017;
@@ -509,7 +517,7 @@ static void dtrack_budget_remap_end(struct dtrack *dt,/*{{{*/
 {
 	/* must have dt->mutex locked */
 	struct rmpdata *rd = req->data;
-	clock_gettime(CLOCK_REALTIME, &rd->end);
+	vt_clock_gettime(CLOCK_REALTIME, &rd->end);
 	rd->nprobes = nprobes;
 	rmpcost_add(dt->rmpcost, rd);
 	double savings = timespec_sub_double(rd->end, rd->start) * rd->rate;
