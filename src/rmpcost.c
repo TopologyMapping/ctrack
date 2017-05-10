@@ -40,7 +40,9 @@ void rmpcost_add(struct rmpcost *rc, const struct rmpdata *data) /*{{{*/
 {
 	double *average = malloc(sizeof(*average));
 	if(!average) logea(__FILE__, __LINE__, NULL);
-	*average = data->nprobes/timespec_sub_double(data->end, data->start);
+	double duration = timespec_sub_double(data->end, data->start);
+	duration = duration < 0.001 ? 0.001 : duration;
+	*average = data->nprobes/duration;
 	/* start times are not sorted, but end times are. */
 	sw_push_right(rc->sw, data->end, average);
 	rc->average = (rc->average*rc->nentries + *average) / (rc->nentries+1);
