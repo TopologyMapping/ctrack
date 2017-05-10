@@ -25,8 +25,12 @@ struct prober_emu {
 	struct dtrack *dt;
 	struct pathdb *pathdb;
 	FILE* paths_fd;
+	FILE* changes_fd;
 	struct timespec now;
+	struct path *next_path;
 };
+
+static struct prober_emu *static_pe;
 
 static int n2m[] = {6, 6, 11, 16, 21,
 			27, 33, 38, 44, 51,
@@ -37,6 +41,10 @@ static void prober_destroy(struct prober *p);
 static void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl,
 		uint8_t flowid);
 static void prober_remap(struct prober *p, const struct probereq *req);
+
+static int prober_emu_gettime(clockid_t clk, struct timespec *ts);
+static int prober_emu_nanosleep(const struct timespec *req,
+		struct timespec *rem);
 
 static struct probereq * prober_request_create(int request, uint32_t dst,
 		uint8_t ttl, const char *timestr, const char *hopstr);
@@ -64,20 +72,33 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	prober->request_destroy_map = prober_request_destroy_map;
 	prober->request_cmp_dst = prober_request_cmp_dst;
 
+	prober->gettime = prober_emu_gettime;
+	prober->nanosleep = prober_emu_nanosleep;
+
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
 
 	struct prober_emu *pe = malloc(sizeof(*pe));
 	if(!pe) logea(__FILE__, __LINE__, NULL);
+	assert(static_pe == NULL);
+	static_pe = pe;
 	prober->prober_data = pe;
 
 	pe->dt = (struct dtrack *)cb_data;
 	pe->pathdb = pathdb_create(1);
+
 	logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__,
 			opts->emulator_paths_fn);
 	pe->paths_fd = fopen(opts->emulator_paths_fn, "r");
 	if(!pe->paths_fd) logea(__FILE__, __LINE__, NULL);
+
+	char outfn[PATH_STR_BUF];
+	sprintf(outfn, "%s/emu-changes.txt", opts->output_dir);
+	logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__, outfn);
+	pe->changes_fd = fopen(outfn, "w");
+	if(!pe->changes_fd) logea(__FILE__, __LINE__, NULL);
+
 	timespec_fromdouble(0.0, &(pe->now));
 
 	uint32_t *dstlist = calloc(pe->dt->dstcnt, sizeof(uint32_t));
@@ -87,14 +108,19 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 		if(!path) goto out_read;
 		dstlist[i] = path_dst(path);
 		pe->now = path_tstamp(path);
+		pathdb_alias(pe->pathdb, path);
+		path_destroy(path);
 	}
 
 	qsort(dstlist, pe->dt->dstcnt, sizeof(uint32_t), cmp_uint32_ptr);
 	for(int i = 1; i < pe->dt->dstcnt; i++) {
 		if(dstlist[i] == dstlist[i-1]) goto out_missing_dst;
 	}
+	free(dstlist);
 
+	pe->next_path = prober_emu_next_path(pe);
 	vt_set_dtrack(pe->dt);
+	pe->dt->tstamp = pe->now;
 	return prober;
 
 	out_missing_dst:
@@ -119,6 +145,9 @@ static void prober_destroy(struct prober *p) { /* {{{ */
 	struct prober_emu *pe = p->prober_data;
 	fclose(pe->paths_fd);
 	pathdb_destroy(pe->pathdb);
+	path_destroy(pe->next_path);
+	fclose(pe->paths_fd);
+	fclose(pe->changes_fd);
 	free(pe);
 	free(p);
 } /* }}} */
@@ -169,12 +198,44 @@ static struct path * prober_emu_next_path(struct prober_emu *pe)/*{{{*/
 
 	char *start = line;
 	for(int j = 0; j < PATH_SKIP_FIELDS; j++)
-		start = strchr(start, ' ');
-	assert(*(start-1) == 'r'); // paristr should be field 4
-	start++;
+		start = strchr(start, ' ') + 1;
+	assert(*(start-2) == 'r'); // paristr should be field 4
 
 	return path_create_str(start);
 }/*}}}*/
+
+static int prober_emu_gettime(clockid_t clk, struct timespec *ts)/*{{{*/
+{
+	*ts = static_pe->now;
+	return 0;
+}/*}}}*/
+
+static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
+		struct timespec *rem)
+{
+	struct prober_emu *pe = static_pe;
+	timespec_add(pe->now, *req, &(pe->now));
+	while(timespec_cmp(pe->now, path_tstamp(pe->next_path)) > 0) {
+		uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+				PATH_DIFF_FLAG_FILL_MISSING |
+				PATH_DIFF_FLAG_IGNORE_BALANCERS;
+		struct path *old = pathdb_get_current(pe->pathdb,
+				path_dst(pe->next_path));
+		assert(old);
+		int changes = path_diff(old, pe->next_path, flags);
+		if(changes) {
+			char *str = path_tostr(pe->next_path);
+			fprintf(pe->changes_fd, "%s\n", str);
+			free(str);
+		}
+		pathdb_alias(pe->pathdb, pe->next_path);
+
+		path_destroy(pe->next_path);
+		pe->next_path = prober_emu_next_path(pe);
+	}
+	return 0;
+}/*}}}*/
+
 
 /*****************************************************************************
  * probereq implementations

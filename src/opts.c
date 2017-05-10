@@ -150,7 +150,7 @@ struct opts * opts_parse(int argc, char **argv)
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'f':
-			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			/* if(access(optarg, R_OK | X_OK)) goto out_eval; */
 			assert(opts->lockfile_path);
 			free(opts->lockfile_path);
 			opts->lockfile_path = strdup(optarg);
@@ -233,6 +233,8 @@ void opts_destroy(struct opts *opts)
 	if(opts->newpath_post) free(opts->newpath_post);
 	if(opts->paristr_path) free(opts->paristr_path);
 	if(opts->remaprt_path) free(opts->remaprt_path);
+	if(opts->lockfile_path) free(opts->lockfile_path);
+	if(opts->emulator_paths_fn) free(opts->emulator_paths_fn);
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);
 	if(opts->iface) free(opts->iface);

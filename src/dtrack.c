@@ -167,7 +167,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
 	vt_clock_gettime(CLOCK_REALTIME, &dt->tstamp);
-	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
+	if(pthread_create(&dt->thread, NULL, dtrack_thread, dt)) goto out_mutex;
 
 	return dt;
 

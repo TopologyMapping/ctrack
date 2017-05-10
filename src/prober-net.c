@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <assert.h>
+#include <time.h>
 
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -79,6 +80,9 @@ struct prober * prober_network_create(const struct opts *opts, /* {{{ */
 	prober->request_destroy = prober_request_destroy;
 	prober->request_destroy_map = prober_request_destroy_map;
 	prober->request_cmp_dst = prober_request_cmp_dst;
+
+	prober->gettime = clock_gettime;
+	prober->nanosleep = nanosleep;
 
 	prober->probe_cb = p;
 	prober->trace_cb = t;
