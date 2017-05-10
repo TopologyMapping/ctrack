@@ -305,8 +305,10 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	int flowid = iface_random_flowid(iffmin);
 	if(iface_ttl(iffmin)+1 >= MAX_PATH_LENGTH) goto out_toolong;
 	dt->pending_probes++;
-	dt->prober->probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
 	iiffmin->tstamp = dt->tstamp;
+
+	dt->prober->probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
+	/* p and iffmin might be gone after the call to prober->probe */
 
 	return;
 
@@ -372,11 +374,15 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	char *timestr = dtrack_ident_str();
 	int status = DTRACK_PROBE_STATUS_MATCH;
+	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
+
 	if(path_check_change(p, ttl, flowid, answer_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
 		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr);
+		/* in emulation, p might be gone after retrace_enqueue.
+		 * do not use p afterthis this point.  */
 	}
-	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
+
 	dt->pending_probes--;
 	free(timestr);
 
