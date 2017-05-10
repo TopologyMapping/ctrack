@@ -339,7 +339,7 @@ uint32_t path_ip(const struct path *p, int ttl, int flowid)/*{{{*/
 
 	for(int i = 0; i < hop->nifaces; i++) {
 		struct iface *iff = hop->ifaces[i];
-		for(int j = 0; iff->nflowids; j++) {
+		for(int j = 0; j < iff->nflowids; j++) {
 			if((int)flowid == iff->flowids[j]) {
 				return iff->ip;
 			}
