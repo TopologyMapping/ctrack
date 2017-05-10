@@ -215,6 +215,7 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	if(dt->probefd) cyc_destroy(dt->probefd);
 	if(dt->pathfd) cyc_destroy(dt->pathfd);
 	if(dt->newpath_post) free(dt->newpath_post);
+	rmpcost_destroy(dt->rmpcost);
 	seq_destroy(dt->seq);
 	prober_destroy(dt->prober);
 	alloc_destroy(dt->alloc);
@@ -515,7 +516,8 @@ static void dtrack_budget_remap_end(struct dtrack *dt,/*{{{*/
 	logd(LOG_INFO, "%s: saved %.3f probes (rate %.3f), used %d\n",
 			__func__, savings, rd->rate, nprobes);
 	logd(LOG_INFO, "%s: budget %.3f budgetfix %.3f\n",
-			__func__, dt->budget, dt->budgetfix);
+			__func__, (float)dt->budget, (float)dt->budgetfix);
+	free(rd);
 }/*}}}*/
 
 static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
