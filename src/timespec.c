@@ -1,5 +1,7 @@
 #include <time.h>
 #include <math.h>
+#include <stdio.h>
+
 #include "log.h"
 
 int timespec_cmp(struct timespec a, struct timespec b) /* {{{ */
@@ -12,6 +14,13 @@ int timespec_is_zero(struct timespec a) /* {{{ */
 {
 	return (a.tv_sec == 0) && (a.tv_nsec == 0);
 } /* }}} */
+
+void timespec_fromstr(const char *str, struct timespec *ts)/*{{{*/
+{
+	long unsigned tv_sec;
+	sscanf(str, "%lu.%ld", &tv_sec, &(ts->tv_nsec));
+	ts->tv_sec = (time_t)tv_sec;
+}/*}}}*/
 
 void timespec_fromdouble(double interval, struct timespec *ts) /* {{{ */
 {

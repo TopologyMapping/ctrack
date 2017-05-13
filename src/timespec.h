@@ -6,6 +6,7 @@
 int timespec_cmp(struct timespec a, struct timespec b);
 int timespec_is_zero(struct timespec a);
 
+void timespec_fromstr(const char *str, struct timespec *ts);
 void timespec_fromdouble(double interval, struct timespec *ts);
 double timespec_todouble(struct timespec ts);
 
