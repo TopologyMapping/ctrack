@@ -16,7 +16,15 @@
 #include "timespec.h"
 #include "virttime.h"
 
-#define PATH_SKIP_FIELDS 5
+/* This many fields will be skipped before to compute what is given
+ * to path_create_str().  Note that the SIGNAL_COLUMN below must be
+ * skipped.  */
+#define PATHS_SKIP_FIELDS 6
+
+/* This (zero-based) column index will be used to decide whether the path
+ * change should be reported back to DTrack or not.  A value of 0 means no
+ * signal (not reported), and vice-versa.  */
+#define PATHS_SIGNAL_COLUMN 5
 
 /*****************************************************************************
  * static declarations
@@ -28,6 +36,7 @@ struct prober_emu {
 	FILE* changes_fd;
 	struct timespec now;
 	struct path *next_path;
+	int next_path_sig;
 };
 
 static struct prober_emu *static_pe;
@@ -54,13 +63,15 @@ static int prober_request_cmp_dst(const void *r1, const void *r2, void *dummy);
 
 static char * prober_read_file(const char *fn, int *nprobes);
 static int cmp_uint32_ptr(const void *v1, const void *v2);
-static struct path * prober_emu_next_path(struct prober_emu *pe);
+static struct path * prober_emu_next_path(struct prober_emu *pe, int *signal);
 
 /*****************************************************************************
  * public implementations
  ****************************************************************************/
 struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
+		prober_probe_cb p, prober_signal_cb s, prober_trace_cb t,
+		void *cb_data)
+{
 	struct prober *prober = malloc(sizeof(*prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 
@@ -76,6 +87,7 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	prober->nanosleep = prober_emu_nanosleep;
 
 	prober->probe_cb = p;
+	prober->signal_cb = s;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
 
@@ -93,6 +105,16 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	pe->paths_fd = fopen(opts->emulator_paths_fn, "r");
 	if(!pe->paths_fd) logea(__FILE__, __LINE__, NULL);
 
+	/* TODO FIXME remove this
+	pe->signals_fd = NULL;
+	if(opts->signals_source) {
+		logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__,
+				opts->signals_source);
+		pe->signals_fd = fopen(opts->signals_source, "r");
+		if(!pe->signals_fd) logea(__FILE__, __LINE__, NULL);
+	}
+	*/
+
 	char outfn[PATH_STR_BUF];
 	sprintf(outfn, "%s/emu-changes.txt", opts->output_dir);
 	logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__, outfn);
@@ -104,11 +126,14 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	uint32_t *dstlist = calloc(pe->dt->dstcnt, sizeof(uint32_t));
 	if(!dstlist) logea(__FILE__, __LINE__, NULL);
 	for(int i = 0; i < pe->dt->dstcnt; i++) {
-		struct path *path = prober_emu_next_path(pe);
+		struct path *path = prober_emu_next_path(pe, NULL);
 		if(!path) goto out_read;
 		dstlist[i] = path_dst(path);
 		pe->now = path_tstamp(path);
 		pathdb_alias(pe->pathdb, path);
+		char *str = path_tostr(path);
+		fprintf(pe->changes_fd, "%s\n", str);
+		free(str);
 		path_destroy(path);
 	}
 
@@ -118,7 +143,7 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	}
 	free(dstlist);
 
-	pe->next_path = prober_emu_next_path(pe);
+	pe->next_path = prober_emu_next_path(pe, &(pe->next_path_sig));
 	vt_set_dtrack(pe->dt);
 	pe->dt->tstamp = pe->now;
 	return prober;
@@ -143,9 +168,8 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
  ****************************************************************************/
 static void prober_destroy(struct prober *p) { /* {{{ */
 	struct prober_emu *pe = p->prober_data;
-	fclose(pe->paths_fd);
 	pathdb_destroy(pe->pathdb);
-	path_destroy(pe->next_path);
+	if(pe->next_path) path_destroy(pe->next_path);
 	fclose(pe->paths_fd);
 	fclose(pe->changes_fd);
 	free(pe);
@@ -157,7 +181,8 @@ static void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
 {
 	struct prober_emu *pe = p->prober_data;
 	struct path *path = pathdb_get_current(pe->pathdb, dst);
-	uint32_t answer = path_ip(path, ttl, flowid);
+	/* ttl-1 because prober (and routers) starts counting at 1 */
+	uint32_t answer = path_ip(path, ttl-1, flowid);
 
 	char dstaddr[INET_ADDRSTRLEN] = "0.0.0.0";
 	char ipaddr[INET_ADDRSTRLEN] = "0.0.0.0";
@@ -176,7 +201,10 @@ static void prober_remap(struct prober *p, const struct probereq *req) /*{{{*/
 	int nprobes = 0;
 	for(int i = 0; i < path_length(path); i++) {
 		struct pathhop *hop = path_hop(path, i);
-		nprobes += n2m[pathhop_nifaces(hop)];
+		int index = pathhop_nifaces(hop);
+		int maxifaces = sizeof(n2m)/sizeof(n2m[0]);
+		if(index >= maxifaces) index = maxifaces - 1;
+		nprobes += n2m[index];
 	}
 	char *pathstr = path_tostr(path);
 	p->trace_cb(pathstr, req->dst, PROBER_REMAP_PARISTR, nprobes,
@@ -190,17 +218,22 @@ static int cmp_uint32_ptr(const void *v1, const void *v2)/*{{{*/
 	return (*i1 > *i2) - (*i1 < *i2);
 }/*}}}*/
 
-static struct path * prober_emu_next_path(struct prober_emu *pe)/*{{{*/
+static struct path * prober_emu_next_path(struct prober_emu *pe,/*{{{*/
+		int *signal)
 {
 	char line[PATH_STR_BUF];
 	if(!fgets(line, PATH_STR_BUF, pe->paths_fd))
 		return NULL;
 
 	char *start = line;
-	for(int j = 0; j < PATH_SKIP_FIELDS; j++)
+	for(int j = 0; j < PATHS_SKIP_FIELDS; j++) {
+		if(j == PATHS_SIGNAL_COLUMN) {
+			assert(*(start+1) = ' ');
+			assert(*start == '0' || *start == '1');
+			if(signal) *signal = (*start == '1');
+		}
 		start = strchr(start, ' ') + 1;
-	assert(*(start-2) == 'r'); // paristr should be field 4
-
+	}
 	return path_create_str(start);
 }/*}}}*/
 
@@ -215,22 +248,28 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 {
 	struct prober_emu *pe = static_pe;
 	timespec_add(pe->now, *req, &(pe->now));
-	assert(pe->next_path != NULL);
+	if(pe->next_path == NULL) return 0;
 	while(timespec_cmp(pe->now, path_tstamp(pe->next_path)) > 0) {
 		uint32_t flags = PATH_DIFF_FLAG_IGNORE_BALANCERS;
 		struct path *old = pathdb_get_current(pe->pathdb,
 				path_dst(pe->next_path));
 		assert(old);
 		int changes = path_diff(old, pe->next_path, flags);
+		pathdb_alias(pe->pathdb, pe->next_path);
+		/* old will be unavailable after pathdb_alias */
 		if(changes) {
+			if(pe->next_path_sig) {
+				pe->dt->prober->signal_cb(
+						path_dst(pe->next_path),
+						pe->dt->prober->cb_data);
+			}
 			char *str = path_tostr(pe->next_path);
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
 		}
-		pathdb_alias(pe->pathdb, pe->next_path);
 
 		path_destroy(pe->next_path);
-		pe->next_path = prober_emu_next_path(pe);
+		pe->next_path = prober_emu_next_path(pe, &(pe->next_path_sig));
 		if(pe->next_path == NULL) {
 			pe->dt->flags |= DTRACK_FLAG_STOP;
 			break;

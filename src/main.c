@@ -65,7 +65,7 @@ void wait_forever(struct dtrack *dt)
 
 int main(int argc, char **argv)
 {
-	log_init(LOG_EXTRA, "dtrack.log.txt", 1, 1024*1024*128);
+	log_init(LOG_EXTRA, "dtrack.log.txt", 1, 1024*1024*1024);
 
 	srand48(time(NULL));
 

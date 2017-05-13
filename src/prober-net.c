@@ -69,7 +69,9 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_network_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
+		prober_probe_cb p, prober_signal_cb s, prober_trace_cb t,
+		void *cb_data)
+{
 	struct prober *prober = malloc(sizeof(*prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 
@@ -85,6 +87,7 @@ struct prober * prober_network_create(const struct opts *opts, /* {{{ */
 	prober->nanosleep = nanosleep;
 
 	prober->probe_cb = p;
+	prober->signal_cb = s;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
 

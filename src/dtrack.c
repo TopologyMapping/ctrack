@@ -44,6 +44,7 @@ static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack);
+static void dtrack_signal_cb(uint32_t dst, void *vtrack);
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, int nprobes,
 		void *vt);
 
@@ -105,10 +106,13 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 
 	if(opts->emulator_paths_fn != NULL) {
 		dt->prober = prober_emulator_create(opts, dtrack_probe_cb,
-				dtrack_trace_cb, dt);
+				dtrack_signal_cb, dtrack_trace_cb, dt);
+		// prober_emulator takes care of OOB signal handling
 	} else {
 		dt->prober = prober_network_create(opts, dtrack_probe_cb,
-				dtrack_trace_cb, dt);
+				NULL, dtrack_trace_cb, dt);
+		// TODO FIXME initialize OOB signal handler
+		// from opts->signals_source (should be IP:PORT)
 	}
 	if(!dt->prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
@@ -374,11 +378,12 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	if(!p) goto out_nopath;
 
 	char *timestr = dtrack_ident_str();
-	int status = DTRACK_PROBE_STATUS_MATCH;
+	int changed = path_check_change(p, ttl, flowid, answer_ip);
+	int status = changed ? DTRACK_PROBE_STATUS_CHANGE :
+			DTRACK_PROBE_STATUS_MATCH;
 	dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr);
 
-	if(path_check_change(p, ttl, flowid, answer_ip)) {
-		status = DTRACK_PROBE_STATUS_CHANGE;
+	if(changed) {
 		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr);
 		/* in emulation, p might be gone after retrace_enqueue.
 		 * do not use p afterthis this point.  */
@@ -396,7 +401,28 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	out_nopath:
 	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
 	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
+	pthread_mutex_unlock(&dt->mutex);
 } /* }}} */
+
+static void dtrack_signal_cb(uint32_t dst, void *vtrack)/*{{{*/
+{
+	struct dtrack *dt = (struct dtrack *)vtrack;
+	logd(LOG_INFO, "%s: locking\n", __func__);
+	pthread_mutex_lock(&dt->mutex);
+
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
+	logd(LOG_INFO, "%s: dst %s\n", __func__, addr);
+
+	char *timestr = dtrack_ident_str();
+	dtrack_retrace_enqueue(dt, PROBER_REMAP_PARISTR, dst, 0, timestr);
+	free(timestr);
+
+	logd(LOG_INFO, "%s: unlocking\n", __func__);
+	pthread_mutex_unlock(&dt->mutex);
+
+	return;
+}/*}}}*/
 
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		int nprobes, void *vt)
@@ -634,7 +660,8 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
 	logd(LOG_INFO, "new path: %s\n", pstr);
 	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
 	if(dt->pathfd) {
-		if(!cyc_printf(dt->pathfd, "%s %s %s\n", timestr, tool, pstr))
+		if(!cyc_printf(dt->pathfd, "%s %d %s %s\n", timestr,
+				(int)(dt->tstamp.tv_sec), tool, pstr))
 			loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
 	free(pstr);
@@ -650,8 +677,10 @@ static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 	uint32_t dst = path_dst(p);
 	inet_ntop(AF_INET, &dst, daddr, INET_ADDRSTRLEN);
 	inet_ntop(AF_INET, &hop, haddr, INET_ADDRSTRLEN);
-	snprintf(line, 4096, "change=%d time=%s dst=%s ttl=%d flow=%d resp=%s",
-			status, timestr, daddr, (int)ttl, (int)flowid, haddr);
+	snprintf(line, 4096, "change=%d time=%s tstamp=%d dst=%s ttl=%d "
+			"flow=%d resp=%s",
+			status, timestr, (int)(dt->tstamp.tv_sec),
+			daddr, (int)ttl, (int)flowid, haddr);
 	logd(LOG_INFO, "%s\n", line);
 	if(dt->probefd) {
 		if(!cyc_printf(dt->probefd, "%s\n", line)) {
