@@ -136,14 +136,25 @@ struct path * path_create_str(const char *buf) /* {{{ */
 	p->ifaces = pavl_create(iface_cmp_ip_data, NULL, NULL);
 	if(!p->ifaces) logea(__FILE__, __LINE__, "pavl_create failed");
 
+	hstr[0] = '\0';
 	r = sscanf(buf, "%79s %79s %ld %9127s\n", src, dst, &tvsec, hstr);
-	if(r < 4) goto out_ifaces;
+	if(r < 3) goto out_ifaces;
 	hstr[9127] = '\0';
 	p->tstamp.tv_sec = (time_t)tvsec;
 	if(!inet_pton(AF_INET, src, &p->src)) goto out_ifaces;
 	if(!inet_pton(AF_INET, dst, &p->dst)) goto out_ifaces;
 
-	{
+	if(hstr[0] == '\0') {
+		p->hops = malloc(3 * sizeof(struct pathhop *));
+		if(!p->hops) goto out_ifaces;
+		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
+		for(int i = 0; i < 3; i++) {
+			p->hops[p->length] = pathhop_create_str(star,
+					p->tstamp, p->length);
+			path_add_ifaces(p, p->hops[p->length]);
+			p->length++;
+		}
+	} else {
 		struct pathhop * hops[256];
 		char *curr;
 		char *ptr = hstr;
