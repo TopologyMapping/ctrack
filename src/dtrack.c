@@ -272,6 +272,7 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 	pthread_mutex_unlock(&dt->mutex);
 	logd(LOG_INFO, "%s exiting\n", __func__);
 
+	dt->flags |= DTRACK_FLAG_DONE;
 	pthread_exit(0);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);

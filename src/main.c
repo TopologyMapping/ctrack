@@ -39,7 +39,7 @@ void finish(int signal)
 	exit(EXIT_SUCCESS);
 }
 
-void wait_forever(void)
+void wait_forever(struct dtrack *dt)
 {
 #ifndef MIPS
 	/* signal handling is weird on MIPS */
@@ -55,8 +55,10 @@ void wait_forever(void)
 	if(sigaction(SIGTERM, &act, NULL)) loge(LOG_DEBUG, __FILE__, __LINE__);
 #endif
 
-	struct timespec three_years = {86400*365*3, 0};
-	nanosleep(&three_years, NULL);
+	struct timespec ten_seconds = {10, 0};
+	while(!(dt->flags & DTRACK_FLAG_DONE)) {
+		nanosleep(&ten_seconds, NULL);
+	}
 	finish(1);
 }
 
@@ -82,7 +84,7 @@ int main(int argc, char **argv)
 	dt = dtrack_create(opts);
 	if(!dt) goto out_demux;
 
-	wait_forever();
+	wait_forever(dt);
 	exit(EXIT_SUCCESS);
 
 	out_demux:
