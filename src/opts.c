@@ -55,6 +55,7 @@ printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
+printf("\t-Z IP:PORT\tsource of OOB signals, use FILE if -E [disabled]\n");
 printf("\t-E FILE\t\temulate DTrack on traces in FILE [disabled]\n");
 printf("\t-I\t\tignore signals [honor signals]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
@@ -90,6 +91,7 @@ struct opts * opts_parse(int argc, char **argv)
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
+	opts->signals_source = NULL;
 	opts->emulator_paths_fn = NULL;
 	opts->ignore_signals = 0;
 
@@ -196,6 +198,10 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'G':
 			opts->homogeneous_rates = 1;
 			break;
+		case 'Z':
+			opts->signals_source = strdup(optarg);
+			if(!opts->signals_source) logea(__FILE__, __LINE__, NULL);
+			break;
 		case 'E':
 			stat(optarg, &statbuf);
 			if(!S_ISREG(statbuf.st_mode)) goto out_eval;
@@ -240,6 +246,7 @@ void opts_destroy(struct opts *opts)
 	if(opts->paristr_path) free(opts->paristr_path);
 	if(opts->remaprt_path) free(opts->remaprt_path);
 	if(opts->lockfile_path) free(opts->lockfile_path);
+	if(opts->signals_source) free(opts->signals_source);
 	if(opts->emulator_paths_fn) free(opts->emulator_paths_fn);
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);

@@ -60,7 +60,18 @@ struct opts {
 	int num_path_aliases;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
-	/* paths file to use for emulation (-E) */
+	/* source of out-of-band signals (-Z).
+	 * this should be specified as IP:PORT.  a thread will be
+	 * created to recv data relative to OOB signals (which will
+	 * trigger remappings).  */
+	char *signals_source;
+	/* paths file to use for emulation (-E).
+	 * a number of fields can be ignored in the beginning of
+	 * each line (to account for different versions of DTrack
+	 * tacking different amounts of metadata in the beginning of
+	 * lines).  the emulator also takes OOB signals in
+	 * a specific column (should have 0 or 1 values).  see
+	 * constants in prober-emu.c.  */
 	char *emulator_paths_fn;
 	/* honor signals by default, but can ignore (-I) */
 	int ignore_signals;
