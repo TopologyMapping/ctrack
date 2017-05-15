@@ -255,7 +255,10 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 	while(!(dt->flags & DTRACK_FLAG_STOP)) {
 		uint32_t dst = seq_pop(dt->seq);
 		if(!map_find(dt->retrace_all, &dst, NULL)) {
-			dtrack_probe_dst(dt, dst);
+			char *timestr = dtrack_ident_str();
+			dtrack_retrace_enqueue(dt, PROBER_REMAP_PARISTR,
+					dst, 1, timestr);
+			free(timestr);
 		}
 
 		dtrack_sleep(dt);

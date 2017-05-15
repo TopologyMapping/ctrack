@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -27,7 +28,7 @@ static int read_dst_list(struct opts *opts, char *optarg);
  ****************************************************************************/
 void opts_usage(int argc, char **argv)
 {
-printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
+printf("\nusage: %s -d FILE -i DEV -l RATE ", argv[0]);
 printf("-s FILE -S SECS -p PATH\n");
 printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
 printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
@@ -38,8 +39,6 @@ printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
 printf("\t-i DEV\t\tuse network DEV (e.g., eth0).\n");
 printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
 printf("\t-L\t\tinclude remapping costs in probing budget [default=false]\n");
-printf("\t-m SECS\t\tprobe paths at most every SECS.\n");
-printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
 printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
@@ -72,8 +71,8 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->iface = NULL;
 	opts->probing_budget = 0;
 	opts->budget_control = 0;
-	opts->min_probe_period = 0;
-	opts->max_probe_period = 0;
+	opts->min_probe_period = INT_MAX;
+	opts->max_probe_period = 1;
 	opts->remap_tools = PROBER_REMAP_REMAPRT;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
@@ -109,14 +108,6 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'L':
 			opts->budget_control = 1;
-			break;
-		case 'm':
-			opts->min_probe_period = atoi(optarg);
-			if(opts->min_probe_period <= 0) goto out_eval;
-			break;
-		case 'M':
-			opts->max_probe_period = atoi(optarg);
-			if(opts->max_probe_period <= 0) goto out_eval;
 			break;
 		case 'T':
 			switch(atoi(optarg)) {
@@ -204,6 +195,10 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'I':
 			opts->ignore_signals = 1;
+			break;
+		case 'm':
+		case 'M':
+			logd(LOG_FATAL, "ignoring option -%c\n", opt);
 			break;
 		case 't':
 			opts->skip_tracking = 1;

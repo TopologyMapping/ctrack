@@ -1,5 +1,5 @@
-bin_PROGRAMS = ctrack
-ctrack_SOURCES = main.c log.c log.h opts.c opts.h pavl.c pavl.h map.c map.h \
+bin_PROGRAMS = ctrack-rr
+ctrack_rr_SOURCES = main.c log.c log.h opts.c opts.h pavl.c pavl.h map.c map.h \
 		 dtrack.c dtrack.h timespec.c timespec.h seq.c seq.h \
 		 sniffer.h sniffer.c demux.c demux.h sender.c sender.h \
 		 confirm.c confirm.h prober-net.c prober-emu.c prober.h \
