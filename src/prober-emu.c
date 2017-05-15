@@ -250,7 +250,9 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 	timespec_add(pe->now, *req, &(pe->now));
 	if(pe->next_path == NULL) return 0;
 	while(timespec_cmp(pe->now, path_tstamp(pe->next_path)) > 0) {
-		uint32_t flags = PATH_DIFF_FLAG_IGNORE_BALANCERS;
+		uint32_t flags = PATH_DIFF_FLAG_IGNORE_BALANCERS |
+				PATH_DIFF_FLAG_FIX_STARS |
+				PATH_DIFF_FLAG_FILL_MISSING;
 		struct path *old = pathdb_get_current(pe->pathdb,
 				path_dst(pe->next_path));
 		assert(old);
