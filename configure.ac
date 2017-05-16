@@ -21,8 +21,8 @@ AC_CHECK_LIB([net], [libnet_init], [], [exit 1;])
 AC_CHECK_LIB([m], [exp], [], [exit 1;])
 
 AC_CHECK_LIB([nlopt], [nlopt_create], [
-		ctrack_LDADD="-Wl,-Bstatic -lnlopt -Wl,-Bdynamic"
-		AC_SUBST(ctrack_LDADD) 
+		LDADD+="-Wl,-Bstatic -lnlopt -Wl,-Bdynamic"
+		AC_SUBST(LDADD)
 	], [exit 1;], [-lm])
 
 AC_ARG_ENABLE(libcurl,
