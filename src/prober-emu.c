@@ -37,6 +37,7 @@ struct prober_emu {
 	struct timespec now;
 	struct path *next_path;
 	int next_path_sig;
+	int ignore_signals;
 };
 
 static struct prober_emu *static_pe;
@@ -105,16 +106,6 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	pe->paths_fd = fopen(opts->emulator_paths_fn, "r");
 	if(!pe->paths_fd) logea(__FILE__, __LINE__, NULL);
 
-	/* TODO FIXME remove this
-	pe->signals_fd = NULL;
-	if(opts->signals_source) {
-		logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__,
-				opts->signals_source);
-		pe->signals_fd = fopen(opts->signals_source, "r");
-		if(!pe->signals_fd) logea(__FILE__, __LINE__, NULL);
-	}
-	*/
-
 	char outfn[PATH_STR_BUF];
 	sprintf(outfn, "%s/emu-changes.txt", opts->output_dir);
 	logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__, outfn);
@@ -144,6 +135,7 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 	free(dstlist);
 
 	pe->next_path = prober_emu_next_path(pe, &(pe->next_path_sig));
+	pe->ignore_signals = opts->ignore_signals;
 	vt_set_dtrack(pe->dt);
 	pe->dt->tstamp = pe->now;
 	return prober;
@@ -259,8 +251,9 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 		int changes = path_diff(old, pe->next_path, flags);
 		pathdb_alias(pe->pathdb, pe->next_path);
 		/* old will be unavailable after pathdb_alias */
+
 		if(changes) {
-			if(pe->next_path_sig) {
+			if(pe->next_path_sig && !pe->ignore_signals) {
 				pe->dt->prober->signal_cb(
 						path_dst(pe->next_path),
 						pe->dt->prober->cb_data);

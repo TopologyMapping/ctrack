@@ -62,6 +62,8 @@ struct opts {
 	int homogeneous_rates;
 	/* paths file to use for emulation (-E) */
 	char *emulator_paths_fn;
+	/* honor signals by default, but can ignore (-I) */
+	int ignore_signals;
 };
 
 /* prints command line parameter information. */
