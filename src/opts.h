@@ -4,7 +4,7 @@
 #include <inttypes.h>
 #include <time.h>
 
-#define OPTS_MAX_DSTS (1<<16)
+#define OPTS_MAX_DSTS (1<<20)
 #define OPTS_DST_LINELENGTH 96
 
 struct opts {
