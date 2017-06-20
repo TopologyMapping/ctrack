@@ -57,10 +57,10 @@ void seq_update(struct seq *s, const uint32_t *dsts, /* {{{ */
 	if(!bucket) logea(__FILE__, __LINE__, NULL);
 	if(s->gen == 0) {
 		for(i = 0; i < ndsts; i++) {
-			bucket[i] = (double)i/(ndsts*(ndsts-1)/2.0);
+			bucket[i] = (double)i*2.0/ndsts/(ndsts-1);
 			normfactor += bucket[i];
 		}
-		assert(fabs(normfactor - 1) < 1e-6);
+		assert(fabs(normfactor - 1) < 1e-12);
 	} else {
 		for(i = 0; i < ndsts; i++) {
 			double cnt = 0;
