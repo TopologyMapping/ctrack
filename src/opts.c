@@ -195,6 +195,7 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'G':
 			opts->homogeneous_rates = 1;
+			break;
 		case 'E':
 			stat(optarg, &statbuf);
 			if(!S_ISREG(statbuf.st_mode)) goto out_eval;
