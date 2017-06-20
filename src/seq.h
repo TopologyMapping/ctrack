@@ -19,4 +19,6 @@ void seq_update(struct seq *s, const uint32_t *dsts, const double *rates,
 /* gets the next dst in line for probing. */
 uint32_t seq_pop(struct seq *s);
 
+int seq_gen(struct seq *s);
+
 #endif

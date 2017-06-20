@@ -58,6 +58,8 @@ struct opts {
 	 * this gets pretty hefty as the number of destination
 	 * increases. */
 	int num_path_aliases;
+	/* alocate same probing rates to all paths (-G) */
+	int homogeneous_rates;
 };
 
 /* prints command line parameter information. */

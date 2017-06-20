@@ -67,8 +67,8 @@ int main(int argc, char **argv)
 
 	srand48(time(NULL));
 
-	struct rlimit rl = { 2147483648L, 2147483648L };
-	if(setrlimit(RLIMIT_AS, &rl)) loge(1, __FILE__, __LINE__);
+	/* struct rlimit rl = { 2147483648L, 2147483648L }; */
+	/* if(setrlimit(RLIMIT_AS, &rl)) loge(1, __FILE__, __LINE__); */
 
 	opts = opts_parse(argc, argv);
 	if(!opts) goto out_usage;

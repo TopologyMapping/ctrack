@@ -31,7 +31,7 @@ printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
 printf("         -s FILE -S SECS -p PATH\n");
 printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
 printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
-printf("         [-H FLOAT] \n");
+printf("         [-H FLOAT] [-G]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -54,13 +54,14 @@ printf("\t-P\t\tdump results for each probe sent.\n");
 printf("\t-R PERIOD\tdump probing rates every PERIOD seconds.\n");
 printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
+printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:G";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -85,6 +86,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
+	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
@@ -187,6 +189,9 @@ struct opts * opts_parse(int argc, char **argv)
 			if(atof(optarg) < 60) goto out_eval;
 			timespec_fromdouble(atof(optarg), &opts->rmpcost_hist);
 			break;
+		case 'G':
+			opts->homogeneous_rates = 1;
+			break;
 		case 't':
 			opts->skip_tracking = 1;
 			break;
@@ -257,6 +262,7 @@ static int read_dst_list(struct opts *opts, char *optarg)
 
 	}
 	opts->dstcnt = ndsts;
+	logd(LOG_INFO, "%s: %d destinations.\n", __func__, ndsts);
 
 	fclose(fd);
 	return 0;

@@ -11,6 +11,8 @@
 #include "seq.h"
 
 #define DTRACK_FLAG_STOP 1
+#define DTRACK_FLAG_DONE 2
+#define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
 #define DTRACK_PARISTR_INSTANCES 5
 

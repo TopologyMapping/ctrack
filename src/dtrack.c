@@ -80,6 +80,10 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->tools = opts->remap_tools;
 	dt->flags = 0;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
+	if(opts->homogeneous_rates) {
+		dt->flags |= DTRACK_FLAG_HOMOGENEOUS_RATES;
+		logd(LOG_WARN, "%s: using homogeneous rates\n", __func__);
+	}
 
 	dt->retrace_all = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->retrace_all) goto out;
@@ -538,8 +542,14 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 
 	uint32_t *dsts = NULL;
 	double *rates = NULL;
-	alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
-			&dsts, &rates);
+	if((dt->flags & DTRACK_FLAG_HOMOGENEOUS_RATES) &&
+			seq_gen(dt->seq) > 0) {
+		logd(LOG_DEBUG, "%s: reusing homogeneous rates\n", __func__);
+		return;
+	} else {
+		alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
+				&dsts, &rates);
+	}
 	seq_update(dt->seq, dsts, rates, dt->dstcnt);
 	dt->realloc_tstamp = dt->tstamp;
 	free(dsts);

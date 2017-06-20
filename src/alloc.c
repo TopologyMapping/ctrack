@@ -217,8 +217,9 @@ static void alloc_min_max_rates(struct alloc *alloc, /* {{{ */
 	if(alloc->max_rate < 1.0/opts->dstcnt) {
 		alloc->max_rate = 1.0/opts->dstcnt;
 	}
-	logd(LOG_INFO, "%s: %.5f < probing rate < %.5f\n", __func__,
+	logd(LOG_INFO, "%s: %.9lf < probing rate < %.9lf\n", __func__,
 			alloc->min_rate, alloc->max_rate);
+	logd(LOG_INFO, "%s: %d destinations\n", __func__, (int)(opts->dstcnt));
 } /* }}} */
 
 static double opt_expected_missed_changes(unsigned n, const double *x, /* {{{ */
