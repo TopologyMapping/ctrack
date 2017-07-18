@@ -150,7 +150,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 					dt->dstlist[i], 0, tstr);
 			free(tstr);
 		}
-		while(map_count(dt->dst2path) < dt->dstcnt) {
+		while(map_count(dt->dst2path) < (size_t)dt->dstcnt) {
 			logd(LOG_EXTRA, "%s: init: %d of %d paths traced\n",
 				__func__, map_count(dt->dst2path), dt->dstcnt);
 			nanosleep(&ten_seconds, NULL);
@@ -528,7 +528,7 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 {
 	/* requires dt->mutex to be locked */
 	/* requires dt->tstamp to be updates */
-	if(map_count(dt->dst2path) < dt->dstcnt) {
+	if(map_count(dt->dst2path) < (size_t)dt->dstcnt) {
 		/* initial map is incomplete. */
 		return;
 	}
@@ -598,13 +598,13 @@ static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
 } /* }}} */
 
 static void dtrack_iface2info_free(void *iface, void *info, /* {{{ */
-		void *dummy)
+		void *_dummy)
 {
 	iface_destroy(iface);
 	free(info);
 } /* }}} */
 
-static void dtrack_dst2path_free(void *dst, void *vpath, void *dummy) /* {{{ */
+static void dtrack_dst2path_free(void *dst, void *vpath, void *_dummy) /* {{{ */
 {
 	struct path *path = (struct path *)vpath;
 	assert(dst == path_dstptr(path));
