@@ -73,6 +73,12 @@ struct ifinfo {
 	struct timespec tstamp;
 };
 
+struct intersection {
+    int * intersects;
+    int pos; // Next free position
+    int already_queued;
+};
+
 struct dtrack * dtrack_create(const struct opts *opts);
 void dtrack_destroy(struct dtrack *dt);
 
