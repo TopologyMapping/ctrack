@@ -496,7 +496,7 @@ void test8(void) /* {{{ */
 
     struct path_changes *pc;
     int r;
-    uint8_t *hc; /* hops changes */
+    int *hc; /* hops changes */
     int a;
 	
     pc = path_diff(p1, p1, 0);
@@ -532,7 +532,7 @@ void test8(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
 	if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     path_pc_destroy(pc);
 
     pc = path_diff(p1, p3, 0);
@@ -541,7 +541,7 @@ void test8(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
 	if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     path_pc_destroy(pc);
 
     pc = path_diff(p1, p4, 0);
@@ -550,7 +550,7 @@ void test8(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
 	if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     path_pc_destroy(pc);
 
 
@@ -581,7 +581,7 @@ void test9(void) /* {{{ */
 
     struct path_changes *pc;      
     int r;                        
-    uint8_t *hc; /* hops changes */
+    int *hc; /* hops changes */
     int a;                         
 
     pc = path_diff(p1, p1, 0);    
@@ -626,7 +626,7 @@ void test9(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
 	if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-	if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+	if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     path_pc_destroy(pc);          
 	  
     pc = path_diff(p1, p6, 0);    
@@ -665,7 +665,7 @@ void test10(void) /* {{{ */
 
     struct path_changes *pc;      
     int r;                        
-    uint8_t *hc; /* hops changes */
+    int *hc; /* hops changes */
     int a;                         
 
     pc = path_diff(p1, p1, 0);    
@@ -699,7 +699,7 @@ void test10(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     rstr = path_tostr(p1);
 	if(strcmp(rstr, pstr2)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -715,7 +715,7 @@ void test10(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
     rstr = path_tostr(p1);
 	if(strcmp(rstr, pstr2)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -774,7 +774,7 @@ void test11(void) /* {{{ */
 
     struct path_changes *pc;      
     int r;                        
-    uint8_t *hc; /* hops changes */
+    int *hc; /* hops changes */
     int a;                         
 
     pc = path_diff(p1, p1, PATH_DIFF_FLAG_FIX_STARS);    
@@ -824,7 +824,7 @@ void test11(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);    
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);    
     rstr = path_tostr(p1);
 	if(strcmp(rstr, pstr2)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -856,7 +856,7 @@ void test11(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);    
+    if(a != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);    
     rstr = path_tostr(p7);
 	if(strcmp(rstr, pstr2)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -900,7 +900,7 @@ void test12(void) /* {{{ */
 
     struct path_changes *pc;                         
     int r;                                           
-    uint8_t *hc; /* hops changes */
+    int *hc; /* hops changes */
     int a;                         
 
     pc = path_diff(p1, p2,flags);
@@ -951,7 +951,7 @@ void test12(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 7) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
+    if(a != 9) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
     rstr = path_tostr(p5);
 	if(strcmp(rstr, pstr5)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -965,7 +965,7 @@ void test12(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 7) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
+    if(a != 9) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
     rstr = path_tostr(p6);
 	if(strcmp(rstr, pstr6)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -979,7 +979,7 @@ void test12(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 8) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
+    if(a != 10) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
     rstr = path_tostr(p7);
 	if(strcmp(rstr, pstr7)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -993,7 +993,7 @@ void test12(void) /* {{{ */
     a = path_pc_num_changes_old(pc);
     if(r != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 	if(hc == NULL) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-    if(a != 6) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
+    if(a != 9) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);   
     rstr = path_tostr(p8);
 	if(strcmp(rstr, pstr8)) {
 		printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
