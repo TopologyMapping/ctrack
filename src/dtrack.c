@@ -725,10 +725,17 @@ static short int dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
                 dt->epoch_pending_stack++;
             
                 char *timestr = dtrack_ident_str();
-                dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j], ttl_overlap, 
-                        timestr, dt->transaction_id, req->transaction_id);
+                // If dst is in queue, update its parent
+                if(map_find(dt->retrace_all, &dt->dstlist[j], NULL)){
+	                struct probereq *reqold = map_find(dt->retrace_all, &dst, NULL);
+                    assert(reqold->from_transaction_id == 0);
+                    reqold->from_transaction_id = req->transaction_id;
+                } else {
+                    dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j], ttl_overlap, 
+                            timestr, dt->transaction_id, req->transaction_id);
+                }
                 free(timestr);
-            
+
                 dtrack_update_transaction_id(dt);
                 logd(LOG_INFO,"%s: epoch_add %s (%d)\n",__func__,dst_str,
                     dt->epoch_pending_stack);
