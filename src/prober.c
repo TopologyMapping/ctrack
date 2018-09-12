@@ -309,11 +309,13 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr",
 				req->timestr, addr);
 
-		char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		//char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		char *fmt = "sudo %s %s > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->paristr_path, addr, data->outfile);
+
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}

@@ -443,7 +443,7 @@ static void event_run_sendpacket(struct confirm *conf, struct event *ev)
 	data = confirm_data_pack(query->ttl, query->flowid);
 
 	sender_send_icmp(conf->sender, query->dst, query->ttl,
-		checksum, conf->icmpid, data);
+		54321, conf->icmpid, data);
 
 	query->trynum++;
 	query->lastpkt = ev->time;
