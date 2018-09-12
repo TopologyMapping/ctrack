@@ -63,13 +63,8 @@ printf("\t-I\t\tStart transaction id.\n");
 
 struct opts * opts_parse(int argc, char **argv)
 {
-<<<<<<< HEAD
-	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:F:G";
-=======
 	unsigned char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:F";
->>>>>>> 4b238f9... Updated: include -I (transaction id), changes in order to use less memory, inclusion of a budget for overlap feature
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:G:F";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);

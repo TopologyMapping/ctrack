@@ -74,14 +74,10 @@ int main(int argc, char **argv)
 	opts = opts_parse(argc, argv);
 	if(!opts) goto out_usage;
 
-<<<<<<< HEAD
 	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0600);
 	if(opts->lockfile_fd < 0) goto out_opts;
-=======
-	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0400);
-	if(!opts->lockfile_fd) goto out_opts;
->>>>>>> 4b238f9... Updated: include -I (transaction id), changes in order to use less memory, inclusion of a budget for overlap feature
-	if(flock(opts->lockfile_fd, LOCK_EX | LOCK_NB)) goto out_file;
+	
+    if(flock(opts->lockfile_fd, LOCK_EX | LOCK_NB)) goto out_file;
 
 	logd(5, "%s:%d: initialization complete\n", __FILE__, __LINE__);
 	if(demux_init(opts->iface)) goto out_unlock;

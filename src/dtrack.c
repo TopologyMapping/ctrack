@@ -733,10 +733,10 @@ static short int dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
                 } else {
                     dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j], ttl_overlap, 
                             timestr, dt->transaction_id, req->transaction_id);
+                    dtrack_update_transaction_id(dt);
                 }
                 free(timestr);
 
-                dtrack_update_transaction_id(dt);
                 logd(LOG_INFO,"%s: epoch_add %s (%d)\n",__func__,dst_str,
                     dt->epoch_pending_stack);
             }
