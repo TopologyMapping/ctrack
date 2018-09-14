@@ -309,8 +309,10 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr",
 				req->timestr, addr);
 
-		//char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
-		char *fmt = "sudo %s %s > %s";
+		//PARIS = char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		//MTRACE = char *fmt = "sudo %s %s > %s";
+        //Scamper
+		char *fmt = "sudo %s -c \"trace -P ICMP-paris -d 54321\" -O planetlab -i %s > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
