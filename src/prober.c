@@ -85,12 +85,13 @@ void prober_destroy(struct prober *p) { /* {{{ */
 } /* }}} */
 
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
-		uint8_t flowid)
+		uint8_t flowid, char *triggertime)
 {
 	struct confirm_query *q = confirm_query_create(dst, ttl, flowid);
 	q->cb = prober_probe_reply;
 	q->data = p;
 	p->refcnt++;
+    q->triggertime = strdup(triggertime);
 	confirm_query(p->confirm, q);
 } /* }}} */
 
@@ -127,7 +128,7 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
-	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data);
+	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, q->triggertime);
 	confirm_query_destroy(q);
 	p->refcnt--;
 	return;

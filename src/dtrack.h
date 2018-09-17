@@ -35,6 +35,7 @@ struct dtrack {
 	struct timespec realloc_tstamp;
 	struct timespec realloc_period;
 	int pending_probes;
+	int remap_pending_probes;
 
 	/* remapping queues: */
 	struct pavl_map *retrace_all;
@@ -50,6 +51,7 @@ struct dtrack {
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
+	struct prober *remap_prober;
 	struct rmpcost *rmpcost;
     int64_t transaction_id;
 
@@ -57,7 +59,7 @@ struct dtrack {
 	char *newpath_post;
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
-    struct cyclic *overlapfd;
+    struct cyclic *remapfd;
 
     /* overlap control: */
     uint8_t *overlap_budget;
@@ -67,10 +69,12 @@ struct dtrack {
     struct pavl_map *epoch_set;
     short int epoch_lock;
     short int epoch_pending_stack;
+    int curr_remap_transaction_id;
 
 	/* threading: */
 	pthread_t thread;
 	pthread_mutex_t mutex;
+	pthread_mutex_t remap_mutex;
 };
 
 struct ifinfo {

@@ -33,7 +33,7 @@ typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, int ttl,
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */
 typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
-		uint32_t answer_ip, void *user_data);
+		uint32_t answer_ip, void *user_data, char *triggertime);
 
 /* a prober is a dtrack-oriented wrapper around paris-traceroute and the
  * confirm module. [device] should be the name of the interface used by the
@@ -49,7 +49,7 @@ void prober_destroy(struct prober *p);
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a
  * given [flowid]. when an answer is received (or when all retransmissions
  * timeout), the [probe_cb] callback is called. */
-void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid);
+void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid, char *triggertime);
 
 /* this runs paristr or remaprt towards [req->dst]. when they finish the
  * [p->trace_cb] callback will be called. */

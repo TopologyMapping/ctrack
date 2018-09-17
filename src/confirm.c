@@ -526,6 +526,7 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 
 void confirm_query_destroy(struct confirm_query *query)
 {
+    free(query->triggertime);
 	free(query);
 }
 

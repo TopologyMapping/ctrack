@@ -312,8 +312,11 @@ struct path_changes* path_diff(struct path *p1, struct path *p2, /* {{{ */
 } /* }}} */
 
 int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
-		uint8_t flowid, uint32_t ip)
+		uint8_t flowid, uint32_t ip, uint32_t *curr_ip)
 {
+    
+    *curr_ip = UINT32_MAX;
+
 	struct pathhop *hop = ttl < p->length ? p->hops[ttl] : NULL;
 
 	char addr[INET_ADDRSTRLEN];
@@ -345,6 +348,9 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 		}
 	}
 
+    /* We are getting just one IP from interface*/
+    struct iface *iface = hop->ifaces[0];
+    *curr_ip = iface->ip;
 	return 1;
 
 	out:

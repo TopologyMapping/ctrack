@@ -32,7 +32,7 @@ struct path_changes* path_diff(struct path *p1, struct path *p2, uint32_t diff_f
 /* checks whether [p] agrees with [ip] at [ttl] with [flowid]. returns 1 if
  * there is a change and 0 otherwise. */
 int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
-		uint32_t ip);
+		uint32_t ip, uint32_t *curr_ip);
 
 /* detect if path p has any ip from hop. returns the ttl of path p when a
  * overlap is found or UINT8_MAX if not. */                              

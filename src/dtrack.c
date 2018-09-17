@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <arpa/inet.h>
 #include <math.h>
+#include <unistd.h>
 #include <pthread.h>
 
 #include "rmpcost.h"
@@ -22,6 +23,8 @@
 
 #define DTRACK_PROBE_STATUS_MATCH 0
 #define DTRACK_PROBE_STATUS_CHANGE 1
+#define DTRACK_PROBE_REMAP_STATUS_MATCH 2
+#define DTRACK_PROBE_REMAP_STATUS_CHANGE 3
 #define OVERLAP_MAX_HOPS 50
 #define OVERLAP_BUDGET_CHARGE 10
 #define OVERLAP_MAX_CHARGE 5
@@ -51,9 +54,16 @@ static void dtrack_iface2info_free(void *iface, void *info, void *dummy);
 static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
-		uint32_t answer_ip, void *vtrack);
+		uint32_t answer_ip, void *vtrack, char *triggertime);
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool, int nprobes,
 		void *vt);
+static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
+		uint32_t answer_ip, void *vtrack, char *triggertime);
+
+static void dtrack_store_remap_probe(const struct dtrack *dt,
+		const struct path *p, uint8_t ttl, uint8_t flowid,
+        uint32_t hop_resp, uint32_t hop_curr, int status, const char *timestr,
+        int64_t transaction_id, int64_t from_transaction_id);
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np,
         const char *timestr, const char *type, int64_t transaction_id,
@@ -146,6 +156,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->retrace_curr = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->retrace_curr) goto out_retrace_fifo;
 	dt->pending_probes = 0;
+	dt->remap_pending_probes = 0;
 
 	dt->iface2info = map_create(iface_cmp_ip_ttl_data, NULL, NULL);
 	if(!dt->iface2info) goto out_retrace_curr;
@@ -158,6 +169,8 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	if(!dt->alloc) goto out_pathdb;
 	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
 	if(!dt->prober) goto out_alloc;
+	dt->remap_prober = prober_create(opts, dtrack_probe_remap_cb, NULL /*not needed*/, dt);
+	if(!dt->remap_prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
 	dt->rmpcost = rmpcost_create(opts->rmpcost_hist);
@@ -185,13 +198,13 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	}
 
     /* overlap log */
-    dt->overlapfd = NULL;
+    dt->remapfd = NULL;
     if(opts->overlap_remap) {
         char *pfx = malloc(strlen(opts->output_dir) + 15);
         if(!pfx) logea(__FILE__, __LINE__, NULL);          
-        sprintf(pfx, "%s/overlap", opts->output_dir);      
-        dt->overlapfd = cyc_init_periodic(pfx, 300);       
-        if(!dt->overlapfd) logea(__FILE__, __LINE__, NULL);
+        sprintf(pfx, "%s/probe_remap", opts->output_dir);      
+        dt->remapfd = cyc_init_periodic(pfx, 300);       
+        if(!dt->remapfd) logea(__FILE__, __LINE__, NULL);
         free(pfx);                                         
     }
 
@@ -369,7 +382,9 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	int flowid = iface_random_flowid(iffmin);
 	if(iface_ttl(iffmin)+1 >= MAX_PATH_LENGTH) goto out_toolong;
 	dt->pending_probes++;
-	prober_probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid);
+	char *timestr = dtrack_ident_str();
+	prober_probe(dt->prober, dst, iface_ttl(iffmin)+1, flowid, timestr);
+    free(timestr);
 	iiffmin->tstamp = dt->tstamp;
 
 	return;
@@ -423,7 +438,7 @@ static void dtrack_sleep(struct dtrack *dt) /* {{{ */
 } /* }}} */
 
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
-		uint32_t answer_ip, void *vtrack)
+		uint32_t answer_ip, void *vtrack, char *triggertime)
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	ttl--; /* arrays start counting from zero, routers at 1 */
@@ -434,20 +449,20 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
 	if(!p) goto out_nopath;
 
-	char *timestr = dtrack_ident_str();
 	int status = DTRACK_PROBE_STATUS_MATCH;
-	if(path_check_change(p, ttl, flowid, answer_ip)) {
+    uint32_t curr_ip;
+	if(path_check_change(p, ttl, flowid, answer_ip, &curr_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
+	    char *timestr = dtrack_ident_str();
 	    dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr, 
             dt->transaction_id, 0);
+        free(timestr);
     }
-    dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, timestr,
+    dtrack_store_probe(dt, p, ttl, flowid, answer_ip, status, triggertime,
             dt->transaction_id, 0);
     
     dtrack_update_transaction_id(dt);
-    
     dt->pending_probes--;
-	free(timestr);
 
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
@@ -611,15 +626,11 @@ static uint32_t* epoch_dst(uint32_t dst){ /* {{{ */
     return dst_ptr;
 } /* }}} */
 
-
-
 static void epoch_set_free(void *key, void *value, /* {{{ */ 
         void *dummy){ 
     free((uint32_t*)key);
     free((char*)value);
 } /* }}} */
-
-
 
 static short int dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
         struct path *newpath, uint32_t dst, void *vt, 
@@ -646,54 +657,25 @@ static short int dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
     int *hops_changes = path_pc_changes_old(pc);
     int num_hops_changes = path_pc_num_changes_old(pc);
 
-    logd(LOG_INFO,"OVERLAP TTLS %d: tid=%d",num_hops_changes,
-        req->transaction_id);
-    for(int i = 0; i < num_hops_changes; i++) {
-        logd(LOG_INFO,"%d,",hops_changes[i]);
-    }
-    logd(LOG_INFO,"\n");
+    dt->curr_remap_transaction_id = req->transaction_id;
 
     // Analysis per detection
     int detection = 0;
     short int has_changed = 0;
-    for(int i = 0; i < num_hops_changes; i++) {
+    
+    // i = 1 ignores branch
+    for(int i = 1; i < num_hops_changes; i++) {
         has_changed = 1;
 
         int ttl_changed = hops_changes[i];
 
-        // New detection
-        if(ttl_changed == -4) {
-            
-            // Output the informations of the curr detection
-            dtrack_overlap_output(intersections, pc, vt, req, detection);
-            
-            // Clean up
-            for(int j = 0; j < dt->dstcnt; j++)
-                free(intersections[j].intersects);
-            free(intersections);
-
-            // Prepare for new detection (if any)
-            intersections = (struct intersection*) malloc(dt->dstcnt * sizeof(struct intersection));
-            for(int j = 0; j < dt->dstcnt; j++){
-                intersections[j].intersects = (int*)malloc(OVERLAP_MAX_HOPS * sizeof(int)); 
-                intersections[j].pos = -1;
-            }
-            
-            detection += 1;
-            continue;
-        }
-        
         // Check if path split at source.
         if(ttl_changed == -1) continue;
 
         struct pathhop *hop = path_get_pathhop(oldpath, ttl_changed);
         
         // Check if path joined at end.
-        if(!hop) {
-            logd(LOG_INFO,"%s joined at end %d %d\n",__func__,
-                ttl_changed, path_length(oldpath));
-            continue;
-        }
+        if(!hop) continue;
         
         /* Do not overlap stars */
         if(pathhop_star(hop)) continue;
@@ -701,149 +683,132 @@ static short int dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
         /* Detect overlap */
         for(int j = 0; j < dt->dstcnt; j++) {
             
-            
             struct path *p = map_find(dt->dst2path, &dt->dstlist[j], NULL);
 
             // Check if path exists
-            if((dt->dstlist[j] == dst) || !p) {
-                if(!p) logd(LOG_INFO, "%s: path does not exist\n", __func__);
-                continue;
-            }
+            if((dt->dstlist[j] == dst) || !p) continue;
             
             /* Verify overlap */
-            uint8_t ttl_overlap = path_detect_overlap(p,hop);
+            uint8_t ttl_overlap = path_detect_overlap(p, hop);
            
             /* If UINT8_MAX is found, no overlap occured*/
             if(ttl_overlap == UINT8_MAX) continue;
 
-            inet_ntop(AF_INET, &dt->dstlist[j], dst_str, INET_ADDRSTRLEN);
-            if(!map_find(dt->epoch_set, &dt->dstlist[j], NULL)){
-               
-                logd(LOG_INFO,"-- 4");
-                map_assert_insert(dt->epoch_set, epoch_dst(dt->dstlist[j]),
-                        epoch_pending_state());
-                dt->epoch_pending_stack++;
-            
-                char *timestr = dtrack_ident_str();
-                // If dst is in queue, update its parent
-                if(map_find(dt->retrace_all, &dt->dstlist[j], NULL)){
-	                struct probereq *reqold = map_find(dt->retrace_all, &dst, NULL);
-                    assert(reqold->from_transaction_id == 0);
-                    reqold->from_transaction_id = req->transaction_id;
-                } else {
-                    dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[j], ttl_overlap, 
-                            timestr, dt->transaction_id, req->transaction_id);
-                    dtrack_update_transaction_id(dt);
-                }
-                free(timestr);
+            // Send a probe
+	        char *timestr = dtrack_ident_str();
+	        prober_probe(dt->remap_prober, dt->dstlist[j], ttl_overlap, 0, timestr);
+            free(timestr);
+            dt->remap_pending_probes++;
 
-                logd(LOG_INFO,"%s: epoch_add %s (%d)\n",__func__,dst_str,
-                    dt->epoch_pending_stack);
-            }
-
-
-            /* Stores the intersection */
-            intersections[j].pos++;
-            intersections[j].intersects[intersections[j].pos] = ttl_changed;
-
-            /* Verify if dst is already in queue. */
-            if(map_find(dt->retrace_all, &dt->dstlist[j], NULL)) {
-                intersections[j].already_queued = 1;
-                continue;
-            } else {
-                intersections[j].already_queued = 0;
-            }
-
+            char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+            inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+            logd(LOG_INFO,"%s: PROBE SENT dst=%s ttl=%d\n",__func__, dst_str, ttl_overlap);
         }
-    }
-   
-    // Clean up
-    for(int j = 0; j < dt->dstcnt; j++)
-        free(intersections[j].intersects);
-    free(intersections);
 
+        /* Only the first hop is enough to detect the change*/
+        break;
+    }
+    
+    /* Waits until all results of all probes are processed */
+    while(dt->remap_pending_probes != 0){
+        sleep(0.1);
+    }
+    
     path_pc_destroy(pc);
     return has_changed;
 } /* }}} */ 
 
-static void dtrack_overlap_output(struct intersection* intersections, /* {{{ */
-    struct path_changes *pc, void *vt, struct probereq * req, int detection )
+static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
+		uint32_t answer_ip, void *vtrack, char *triggertime){
+	
+    struct dtrack *dt = (struct dtrack *)vtrack;
+	ttl--; /* arrays start counting from zero, routers at 1 */
+
+	logd(LOG_INFO, "%s: locking remap_mutex\n", __func__);
+	pthread_mutex_lock(&dt->remap_mutex);
+
+	struct path *p = map_find(dt->dst2path, &dst, NULL);
+	if(!p) goto out_nopath;
+
+   
+    /* If a probe sent by remap to an intersecting path detects a
+     change, we add the dst to epoch that guarantees no recursion
+     in a detection! */
+    int status = DTRACK_PROBE_REMAP_STATUS_MATCH;
+    uint32_t curr_ip;
+	
+    if(path_check_change(p, ttl, flowid, answer_ip, &curr_ip)){
+        
+		status = DTRACK_PROBE_REMAP_STATUS_CHANGE;
+        if(!map_find(dt->epoch_set, &dst, NULL)){
+           
+            map_assert_insert(dt->epoch_set, epoch_dst(dst),
+                    epoch_pending_state());
+            dt->epoch_pending_stack++;
+        
+            // If dst is in queue, update its parent
+            if(map_find(dt->retrace_all, &dst, NULL)){
+                struct probereq *reqold = map_find(dt->retrace_all, &dst, NULL);
+                assert(reqold->from_transaction_id == 0);
+                reqold->from_transaction_id = dt->transaction_id;
+            } else {
+	            char *timestr = dtrack_ident_str();
+                dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr, dt->transaction_id, 
+                        dt->curr_remap_transaction_id);
+                free(timestr);
+            }
+        }
+    }
+    
+    char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+    inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+    logd(LOG_INFO,"%s: PROBE ARRIVE id=%" PRIu64 " dst=%s ttl=%d status=%d\n",__func__, 
+            dst_str, ttl, status);
+    
+    dtrack_store_remap_probe(dt, p, ttl, flowid, answer_ip, curr_ip, status, triggertime,
+            dt->transaction_id, dt->curr_remap_transaction_id);
+    
+    dtrack_update_transaction_id(dt);
+    dt->remap_pending_probes--;
+
+	logd(LOG_INFO, "%s: unlocking remap_mutex\n", __func__);
+	pthread_mutex_unlock(&dt->remap_mutex);
+
+	return;
+
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+	out_nopath:
+	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s: ERROR: probe to untracked dst %s\n", __func__, addr);
+} /* }}} */
+
+static void dtrack_store_remap_probe(const struct dtrack *dt, /* {{{ */
+		const struct path *p, uint8_t ttl, uint8_t flowid,
+        uint32_t hop_resp, uint32_t hop_curr, int status, const char *triggertime,
+        int64_t transaction_id, int64_t from_transaction_id) 
 {
-    struct dtrack *dt = (struct dtrack *)vt;
- 
-    /* Intersections */
-    // buf size = 15 (ip) + 100 (max_hops) + 49 (sep) + \0
-    char *intersections_str = (char*)malloc((dt->dstcnt * 165)*sizeof(char));
-    char *intersections_ptr = intersections_str;
-    char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";         
-
-    intersections_str[0] = '\0';
-    for(int j = 0; j < dt->dstcnt; j++) {
-
-        if(intersections[j].pos < 0)
-            continue;
-
-        inet_ntop(AF_INET, &dt->dstlist[j], dst_str, INET_ADDRSTRLEN);
-        intersections_ptr += sprintf(intersections_ptr, "%s|", dst_str);
-
-        for(int i = 0; i <= intersections[j].pos; i++) {
-            intersections_ptr += sprintf(intersections_ptr, "%d,", 
-                    intersections[j].intersects[i]);
-        }
-
-        if(intersections[j].already_queued == 1)
-            intersections_ptr += sprintf(intersections_ptr, "A#");
-        else
-            intersections_ptr += sprintf(intersections_ptr, "G#");
-    }
-    intersections_ptr = intersections_str;
-
-    /* oldpath and newpath */
-    char ttls_old[PATH_STR_BUF];
-    char *ttls_ptr_old = ttls_old;
-    char ttls_new[PATH_STR_BUF];
-    char *ttls_ptr_new = ttls_new;
-
-    int num_hops_changes_old = path_pc_num_changes_old(pc);
-    int *hops_changes_old = path_pc_changes_old(pc);
-            
-    int num_hops_changes_new = path_pc_num_changes_new(pc);
-    int *hops_changes_new = path_pc_changes_new(pc);
-
-    int gross_changes = path_pc_gross_changes(pc);
-
-    ttls_old[0] = '\0';
-    int i;
-    for(i = 0 ; i < num_hops_changes_old; ++i) {
-        if(hops_changes_old[i] == -4){
-            ttls_ptr_old += sprintf(ttls_ptr_old, "#");
-            continue;
-        } 
-        ttls_ptr_old += sprintf(ttls_ptr_old, "%d,", hops_changes_old[i]);
-    }
-    ttls_ptr_old = ttls_old;
-
-    ttls_new[0] = '\0';
-    for(i = 0 ; i < num_hops_changes_new; ++i){
-        if(hops_changes_new[i] == -4){
-            ttls_ptr_new += sprintf(ttls_ptr_new, "#");
-            continue;
-        }
-        ttls_ptr_new += sprintf(ttls_ptr_new, "%d,", hops_changes_new[i]);
-    }
-    ttls_ptr_new = ttls_new;
-
-    if(strlen(ttls_ptr_old) == 0) ttls_ptr_old = "empty";
-    if(strlen(ttls_ptr_new) == 0) ttls_ptr_new = "empty";
-
-    int r = cyc_printf(dt->overlapfd, "%" PRIu64 " %" PRIu64 " %s "
-        "%s %s %d %d\n", req->transaction_id, req->from_transaction_id, 
-        intersections_ptr, ttls_ptr_old, ttls_ptr_new, gross_changes, detection);
-
-    free(intersections_str);
-
-    if(!r) loge(LOG_DEBUG, __FILE__, __LINE__);
-
+	char *timestr_store = dtrack_ident_str();
+    char daddr[INET_ADDRSTRLEN] = "0.0.0.0";
+	char haddr_resp[INET_ADDRSTRLEN] = "0.0.0.0";
+	char haddr_curr[INET_ADDRSTRLEN] = "0.0.0.0";
+	char line[4096];
+	uint32_t dst = path_dst(p);
+	inet_ntop(AF_INET, &dst, daddr, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &hop_resp, haddr_resp, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &hop_curr, haddr_curr, INET_ADDRSTRLEN);
+    snprintf(line, 4096, "change=%d t_enq=%s t_sto=%s dst=%s"
+            " ttl=%d flow=%d resp=%s curr=%s",
+            status, triggertime, timestr_store, daddr, (int)ttl, 
+            (int)flowid, haddr_resp, haddr_curr);
+	logd(LOG_INFO, "%s\n", line);
+	if(dt->probefd) {
+		if(!cyc_printf(dt->remapfd, "%" PRIu64 " %" PRIu64 " %s\n", 
+            transaction_id, from_transaction_id, line)) {
+			loge(LOG_DEBUG, __FILE__, __LINE__);
+		}
+	}
+    free(timestr_store);
+	return;
 } /* }}} */
 
 static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
