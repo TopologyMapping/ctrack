@@ -167,9 +167,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 
 	dt->alloc = alloc_create(opts, dt->tstamp);
 	if(!dt->alloc) goto out_pathdb;
-	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
+	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt, 1);
 	if(!dt->prober) goto out_alloc;
-	dt->remap_prober = prober_create(opts, dtrack_probe_remap_cb, NULL /*not needed*/, dt);
+	dt->remap_prober = prober_create(opts, dtrack_probe_remap_cb, NULL /*not needed*/, dt, 2);
 	if(!dt->remap_prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
@@ -208,6 +208,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
         free(pfx);                                         
     }
 
+    // General MUTEX
 	pthread_mutexattr_t mattr;
 	pthread_mutexattr_init(&mattr);
 	if(pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_RECURSIVE)) {
@@ -215,6 +216,15 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	}
 	pthread_mutex_init(&dt->mutex, &mattr);
 	pthread_mutexattr_destroy(&mattr);
+
+    // Remap MUTEX
+	pthread_mutexattr_t mattr2;
+	pthread_mutexattr_init(&mattr2);
+	if(pthread_mutexattr_settype(&mattr2, PTHREAD_MUTEX_RECURSIVE)) {
+		goto out_newpath;
+	}
+	pthread_mutex_init(&dt->remap_mutex, &mattr2);
+	pthread_mutexattr_destroy(&mattr2);
 
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
@@ -746,15 +756,20 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
                     epoch_pending_state());
             dt->epoch_pending_stack++;
         
-            // If dst is in queue, update its parent
+            /* If dst is in queue, update its parent with the id of
+               of the probe. To recover the LCZ that activated the 
+               remapping, just get the probe's paren. */
+
             if(map_find(dt->retrace_all, &dst, NULL)){
                 struct probereq *reqold = map_find(dt->retrace_all, &dst, NULL);
                 assert(reqold->from_transaction_id == 0);
-                reqold->from_transaction_id = dt->transaction_id;
+                reqold->from_transaction_id = dt->transaction_id; /* a probe triggers*/
             } else {
 	            char *timestr = dtrack_ident_str();
+                /* A remap that has the same id of the probe was triggered by t
+                   probe sent by an event */
                 dtrack_retrace_enqueue(dt, dt->tools, dst, ttl, timestr, dt->transaction_id, 
-                        dt->curr_remap_transaction_id);
+                        dt->transaction_id);
                 free(timestr);
             }
         }
@@ -763,7 +778,7 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
     char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
     inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
     logd(LOG_INFO,"%s: PROBE ARRIVE id=%" PRIu64 " dst=%s ttl=%d status=%d\n",__func__, 
-            dst_str, ttl, status);
+            dt->transaction_id, dst_str, ttl, status);
     
     dtrack_store_remap_probe(dt, p, ttl, flowid, answer_ip, curr_ip, status, triggertime,
             dt->transaction_id, dt->curr_remap_transaction_id);

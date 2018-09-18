@@ -53,13 +53,13 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
+		prober_probe_cb p, prober_trace_cb t, void *cb_data, uint16_t icmpinc) {
 	struct prober *prober = malloc(sizeof(struct prober));
     if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(opts->iface, opts->icmpid);
+	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc);
 	prober->paristr_path = strdup(opts->paristr_path);
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
@@ -90,8 +90,8 @@ void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
 	struct confirm_query *q = confirm_query_create(dst, ttl, flowid);
 	q->cb = prober_probe_reply;
 	q->data = p;
-	p->refcnt++;
     q->triggertime = strdup(triggertime);
+	p->refcnt++;
 	confirm_query(p->confirm, q);
 } /* }}} */
 
