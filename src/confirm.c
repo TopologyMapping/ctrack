@@ -500,6 +500,8 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	logd(5, "%s no query for dst=%s ttl=%d flow=%d\n", __func__,
 			dump, ev->query->ttl, ev->query->flowid);
 	out:
+	logd(5, "%s timeout for dst=%s ttl=%d flow=%d\n", __func__,
+			dump, ev->query->ttl, ev->query->flowid);
 	confirm_query_destroy(ev->query);
 } /* }}} */
 

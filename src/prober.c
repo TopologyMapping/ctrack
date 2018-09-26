@@ -259,7 +259,7 @@ void prober_request_destroy_map(void *key, void *value, void *dummy)/*{{{*/
 	prober_request_destroy((struct probereq *)value);
 }/*}}}*/
 
-int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
+int prober_request_cmp_dst(void *vr1, void *vr2, void *d)/*{{{*/
 {
 	struct probereq *r1 = (struct probereq *)vr1;
 	struct probereq *r2 = (struct probereq *)vr2;

@@ -67,6 +67,24 @@ void *dlist_pop_right(struct dlist *dl) /* {{{ */
 	return data;
 } /* }}} */
 
+void *dlist_push_left(struct dlist *dl, void *data) /* {{{ */
+{
+    struct dnode *node = malloc(sizeof(struct dnode));
+    if(!node) logea(__FILE__, __LINE__, NULL);
+
+    node->data = data;
+    node->prev = NULL;
+    node->next = dl->head;
+
+    if(dl->head) dl->head->prev = node;
+    dl->head = node;
+
+    if(dl->tail == NULL) dl->tail = node;
+
+    dl->count++;
+    return data;
+} /* }}} */
+
 void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 {
 	struct dnode *node = malloc(sizeof(struct dnode));

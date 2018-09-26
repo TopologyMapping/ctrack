@@ -62,5 +62,5 @@ struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
 
 void prober_request_destroy(struct probereq *req);
 void prober_request_destroy_map(void *key, void *value, void *dummy);
-int prober_request_cmp_dst(const void *r1, const void *r2, void *dummy);
+int prober_request_cmp_dst(void *r1, void *r2, void *dummy);
 #endif

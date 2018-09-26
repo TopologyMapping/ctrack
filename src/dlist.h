@@ -21,6 +21,7 @@ void dlist_destroy(struct dlist *dl, dlist_data_func);
 void *dlist_pop_left(struct dlist *dl);
 void *dlist_pop_right(struct dlist *dl);
 void *dlist_push_right(struct dlist *dl, void *data);
+void *dlist_push_left(struct dlist *dl, void *data);
 
 /* this function calls cmp to compare [data] and each value in the
  * list. if a value is found, a pointer to it is required and the
