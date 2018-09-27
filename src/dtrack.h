@@ -39,8 +39,8 @@ struct dtrack {
 
 	/* remapping queues: */
 	struct pavl_map *retrace_all;
-	struct dlist *retrace_fifo;
 	struct pavl_map *retrace_curr;
+	struct dlist *retrace_fifo;
 
 	/* topology data: */
 	struct pavl_map *dst2path;

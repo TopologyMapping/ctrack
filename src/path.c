@@ -315,7 +315,7 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 		uint8_t flowid, uint32_t ip, uint32_t *curr_ip)
 {
     
-    *curr_ip = UINT32_MAX;
+    *curr_ip = ip;
 
 	struct pathhop *hop = ttl < p->length ? p->hops[ttl] : NULL;
 
