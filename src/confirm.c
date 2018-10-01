@@ -406,7 +406,7 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	assert(ev->type == EVENT_QUERY);
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &query->dst, addr, INET_ADDRSTRLEN)) goto out;
-	logd(LOG_EXTRA, "query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
+	logd(LOG_EXTRA, "event_run query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
 				query->flowid);
 
 	if(query->ntries == 0) goto out_noconfirm;
@@ -427,7 +427,12 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	logd(LOG_DEBUG, "%s duplicate query. dropped.\n", __func__);
 	out_noconfirm:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-	query->cb(query);
+
+    char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+    inet_ntop(AF_INET, &query->dst, dst_str, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s query->cb\n", __func__, dst_str);
+
+    query->cb(query);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	return;
@@ -456,6 +461,11 @@ static void event_run_timeout(struct confirm *conf, struct event *ev)
 	assert(query->trynum == query->ntries);
 	pavl_assert_delete(conf->queries, query);
 	query->ip = UINT_MAX;
+    
+    char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+    inet_ntop(AF_INET, &query->dst, dst_str, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s query->cb\n", __func__, dst_str);
+
 	query->cb(query);
 }
 
@@ -493,7 +503,12 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	pavl_assert_delete(conf->events, query->event);
 	event_destroy(query->event);
 	query->cb(query);
-	return;
+	
+    char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+    inet_ntop(AF_INET, &query->dst, dst_str, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s query->cb\n", __func__, dst_str);
+    
+    return;
 
 	out_spurious:
 	inet_ntop(AF_INET, &(ev->query->dst), dump, INET_ADDRSTRLEN);

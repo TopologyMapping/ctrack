@@ -684,14 +684,20 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
             if(ttl_overlap == UINT8_MAX) continue;
 
             // Send a probe
-	        char *timestr = dtrack_ident_str();
+	        logd(LOG_INFO, "%s: locking remap_mutex\n", __func__);
+            pthread_mutex_lock(&dt->remap_mutex);
+	        
+            char *timestr = dtrack_ident_str();
 	        prober_probe(dt->remap_prober, dt->dstlist[j], ttl_overlap, 0, timestr);
             free(timestr);
             dt->remap_pending_probes++;
 
             char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
-            inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+            inet_ntop(AF_INET, &dt->dstlist[j], dst_str, INET_ADDRSTRLEN);
             logd(LOG_INFO,"%s: PROBE SENT dst=%s ttl=%d\n",__func__, dst_str, ttl_overlap);
+	        
+            logd(LOG_INFO, "%s: unlocking remap_mutex\n", __func__);
+            pthread_mutex_lock(&dt->remap_mutex);
         }
 
         /* Only the first hop is enough to detect the change*/
@@ -704,7 +710,8 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
         sleep(0.1);
     }
 	logd(LOG_INFO, "%s: LOOP END %d\n", __func__, dt->remap_pending_probes);
- 
+    
+    assert(dt->remap_pending_probes == 0);
    	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
     logd(LOG_INFO,"%s: END OVERLAP %s\n", __func__, dst_str);
     
