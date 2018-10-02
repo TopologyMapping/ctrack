@@ -83,28 +83,17 @@ static void dtrack_retrace_overlap(struct path *oldpath,
         struct path *newpath, uint32_t dst, void *vt, 
         struct probereq * req);
 
-static char* dtrack_str_dst(void *dst);
 static char * dtrack_ident_str(void);
-
-static int dtrack_cmp_dst(void *vd1, void *vd2, void *dummy);
-static char* dtrack_str_dst(void *dst);
 
 static void dtrack_overlap_output(struct intersection* intersections, 
     struct path_changes *pc, void *vt, struct probereq * req, int detection );
 
-static void dtrack_refresh_overlap_budget(struct dtrack *dt);
-static void dtrack_reset_overlap_budget(struct dtrack *dt);
-static uint8_t dtrack_get_overlap_budget(struct dtrack *dt,
-        uint32_t dst);
-static void dtrack_set_overlap_budget(struct dtrack *dt,
-        uint32_t dst, uint8_t newval);
-
 static int dtrack_epoch_is_pending(void *vt, uint32_t dst);
-static char* epoch_remapped_state();
-static char* epoch_pending_state();
+static char* dtrack_epoch_remapped_state();
+static char* dtrack_epoch_pending_state();
+static void dtrack_epoch_set_free(void *key, void *value, void *dummy);
+
 static uint32_t* uint32dup(uint32_t uint32);
-char *dsttostr(void *data);
-static void epoch_set_free(void *key, void *value, void *dummy);
 
 
 void dtrack_update_transaction_id(struct dtrack *dt);
@@ -137,12 +126,6 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		logd(LOG_WARN, "%s: using homogeneous rates\n", __func__);
 	}
   
-    /* Overlap budget management. */
-    // dt->overlap_budget = malloc(dt->dstcnt * sizeof(uint8_t));
-    // for(int i = 0; i < dt->dstcnt; ++i) dt->overlap_budget[i] = 0;
-    //dtrack_reset_overlap_budget(dt);
-    // clock_gettime(CLOCK_REALTIME, &dt->tstamp_overlap_refresh);
-
     /* Epoch set */
     dt->epoch_lock = 0;
     dt->epoch_set = map_create(map_cmp_uint32, NULL, NULL);
@@ -320,7 +303,7 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	map_destroy(dt->retrace_curr, prober_request_destroy_map);
 	dlist_destroy(dt->retrace_fifo, free);
 	map_destroy(dt->retrace_all, prober_request_destroy_map);
-    map_destroy(dt->epoch_set, epoch_set_free);
+    map_destroy(dt->epoch_set, dtrack_epoch_set_free);
 	free(dt->dstlist);
     free(dt->overlap_budget);
 	free(dt);
@@ -342,7 +325,6 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 		}
 
 		dtrack_sleep(dt);
-        //dtrack_refresh_overlap_budget(dt);
 	}
 
 	{
@@ -454,11 +436,11 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	ttl--; /* arrays start counting from zero, routers at 1 */
 
+    logd(LOG_INFO, "%s: locking\n", __func__);
+	pthread_mutex_lock(&dt->mutex);
+
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
 	if(!p) goto out_nopath;
-
-	logd(LOG_INFO, "%s: locking\n", __func__);
-	pthread_mutex_lock(&dt->mutex);
 
 	int status = DTRACK_PROBE_STATUS_MATCH;
     uint32_t curr_ip;
@@ -501,10 +483,6 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
     
-    // DEBUG PURPOSES
-    char *fifo = dlist_str(dt->retrace_fifo, dsttostr, 1000000, "|");
-    logd(LOG_INFO, "%s: RETRACE_FIFO: %s\n", __func__, fifo);
-
 	struct probereq *req = map_find(dt->retrace_curr, &dst, NULL);
 	assert(req && (tool & req->request) && (tool & req->pending));
 	if(tool == PROBER_REMAP_REMAPRT) {
@@ -526,7 +504,6 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	
     char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
    	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
-	logd(LOG_INFO, "%s: START TRACE_CB %s\n", __func__, dst_str);
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
     char aux;
@@ -534,11 +511,9 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
     else aux = 'n';
 
     assert(oldpath || tool == PROBER_REMAP_PARISTR); /* first run */
-	logd(LOG_INFO, "%s: TRACING EPOCH or=%d dst=%s eps=%d oldp=%c\n", __func__, 
-            dt->overlap_remap, dst_str, dt->epoch_pending_stack, aux);
 
     if((dt->overlap_remap) && (oldpath) && !(dt->epoch_pending_stack)){
-		logd(LOG_INFO, "%s: TRIGGERED EPOCH %s\n", __func__, dst_str);
+		logd(LOG_INFO, "%s: epoch detected: dst=%s\n", __func__, dst_str);
 		struct path *oldpath_copy = path_create_copy(oldpath);
 	    struct path *newpath_copy = path_create_copy(newpath); 
         dtrack_retrace_overlap(oldpath_copy, newpath_copy, dst, vt, req);
@@ -546,18 +521,18 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	    path_destroy(newpath_copy);
 	} 
 	
-	/* Epoch treatment */
+	/* For epoch in execution */
 	if(dtrack_epoch_is_pending(vt, dst)){
 		char *ret = map_replace(dt->epoch_set, &dst, 
-				epoch_remapped_state());
+				dtrack_epoch_remapped_state());
 		assert(*ret == EPOCH_PENDING_STATE);
 		free(ret);
 		if(dt->epoch_pending_stack == 1){
-        	map_destroy(dt->epoch_set, epoch_set_free);
+        	map_destroy(dt->epoch_set, dtrack_epoch_set_free);
         	dt->epoch_set = map_create(map_cmp_uint32, NULL, NULL);
 		}
 		dt->epoch_pending_stack--;	
-		logd(LOG_INFO, "%s: PENDING EPOCH dst=%s remaining=%d\n", 
+		logd(LOG_INFO, "%s: epoch remap: path=%s remaining=%d\n", 
 				__func__, dst_str, dt->epoch_pending_stack);
 	}
 
@@ -580,52 +555,13 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	out:
 	if(!req->pending) {
-	    logd(LOG_INFO, "%s: MAP DELETE CURR %s\n", __func__, dst_str);
 		map_assert_delete(dt->retrace_curr, &dst);
 		map_assert_delete(dt->retrace_all, &dst);
 		prober_request_destroy(req);
 	}
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
-	logd(LOG_INFO, "%s: END TRACE_CB %s\n", __func__, dst_str);
 	pthread_mutex_unlock(&dt->mutex);
 	return;
-} /* }}} */
-
-static int dtrack_epoch_is_pending(void *vt, uint32_t dst) /* {{{ */
-{
-    struct dtrack *dt = (struct dtrack *)vt;
-    if(!map_find(dt->epoch_set, &dst, NULL)) return 0;
-    char *state = (char*)map_find(dt->epoch_set, &dst, NULL);
-    if(*state == EPOCH_PENDING_STATE) return 1;
-    return 0;
-} /* }}} */
-
-static char* epoch_remapped_state() /* {{{ */
-{
-    char *state_ptr = (char*)malloc(sizeof(char));
-    *state_ptr = EPOCH_REMAPPED_STATE;
-    return state_ptr;
-} /* }}} */
-
-static char* epoch_pending_state() /* {{{ */
-{
-    char *state_ptr = (char*)malloc(sizeof(char));
-    *state_ptr = EPOCH_PENDING_STATE;
-    return state_ptr;
-} /* }}} */
-
-static uint32_t* uint32dup(uint32_t uint32) /* {{{ */
-{
-    uint32_t *uint32_ptr = (uint32_t*)malloc(sizeof(uint32_t));
-    *uint32_ptr = uint32;
-    return uint32_ptr;
-} /* }}} */
-
-static void epoch_set_free(void *key, void *value, /* {{{ */ 
-        void *dummy)
-{ 
-    free((uint32_t*)key);
-    free((char*)value);
 } /* }}} */
 
 static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
@@ -694,10 +630,11 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
 
             char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
             inet_ntop(AF_INET, &dt->dstlist[j], dst_str, INET_ADDRSTRLEN);
-            logd(LOG_INFO,"%s: PROBE SENT dst=%s ttl=%d\n",__func__, dst_str, ttl_overlap);
+            logd(LOG_INFO,"%s: epoch: probe sent to dst=%s ttl=%d\n",
+                    __func__, dst_str, ttl_overlap);
 	        
             logd(LOG_INFO, "%s: unlocking remap_mutex\n", __func__);
-            pthread_mutex_lock(&dt->remap_mutex);
+            pthread_mutex_unlock(&dt->remap_mutex);
         }
 
         /* Only the first hop is enough to detect the change*/
@@ -705,16 +642,13 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
     }
     
     /* Waits until all results of all probes are processed */
-	logd(LOG_INFO, "%s: LOOP START %d\n", __func__, dt->remap_pending_probes);
+	logd(LOG_INFO, "%s: epoch: waiting probes\n", __func__);
     while(dt->remap_pending_probes > 0){
         sleep(0.1);
     }
-	logd(LOG_INFO, "%s: LOOP END %d\n", __func__, dt->remap_pending_probes);
+	logd(LOG_INFO, "%s: epoch: finish waiting probes\n", __func__);
     
     assert(dt->remap_pending_probes == 0);
-   	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
-    logd(LOG_INFO,"%s: END OVERLAP %s\n", __func__, dst_str);
-    
     path_pc_destroy(pc);
     return;
 } /* }}} */ 
@@ -746,7 +680,7 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
         if(!map_find(dt->epoch_set, &dst, NULL)){
            
             map_assert_insert(dt->epoch_set, uint32dup(dst),
-                    epoch_pending_state());
+                    dtrack_epoch_pending_state());
             dt->epoch_pending_stack++;
         
             /* If dst is in queue, update its parent with the id of
@@ -758,18 +692,13 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
 		        struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
                 assert(req->from_transaction_id == 0);
                 req->from_transaction_id = dt->transaction_id;
-		        logd(LOG_INFO, "%s: CHANGE ID: %s\n", __func__, dst_str);
 		
 		        /* Prioritize the remapping of dst */
 		        req = dlist_find_remove(dt->retrace_fifo, req, 
                         prober_request_cmp_dst, NULL);
                 if(!req) assert(map_find(dt->retrace_curr, &dst, NULL));
-		        else { dlist_push_left(dt->retrace_fifo, req);
-		            logd(LOG_INFO, "%s: PRIORITIZING: %s\n", __func__, dst_str);
-                }
+		        else dlist_push_left(dt->retrace_fifo, req);
                 
-				char *fifo = dlist_str(dt->retrace_fifo, dsttostr, 1000000, "|");
-		        logd(LOG_INFO, "%s: RETRACE_FIFO: %s\n", __func__, fifo);
 			/* A remap that has the same id of the probe was triggered by t
             	probe sent by an event */           
 	        } else {
@@ -780,11 +709,11 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
             }
         }
     }
-    logd(LOG_INFO,"%s: PROBE ARRIVE id=%" PRIu64 " dst=%s ttl=%d status=%d\n",__func__, 
-            dt->transaction_id, dst_str, ttl, status);
+    logd(LOG_INFO,"%s: epoch: probe arrived id=%" PRIu64 " dst=%s ttl=%d status=%d\n",
+            __func__, dt->transaction_id, dst_str, ttl, status);
     
-    dtrack_store_remap_probe(dt, p, ttl, flowid, answer_ip, curr_ip, status, triggertime,
-            dt->transaction_id, dt->curr_remap_transaction_id);
+    dtrack_store_remap_probe(dt, p, ttl, flowid, answer_ip, curr_ip, status,
+            triggertime, dt->transaction_id, dt->curr_remap_transaction_id);
     
     dtrack_update_transaction_id(dt);
     dt->remap_pending_probes--;
@@ -797,13 +726,6 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
 	out_nopath:
 	logd(LOG_DEBUG, "%s: ERROR: probe to untracked dst %s\n", __func__, dst_str);
 } /* }}} */
-
-char *dsttostr(void *data){
-	char *addr = (char*)malloc((INET_ADDRSTRLEN+1)*sizeof(char));
-	struct probereq *req = (struct probereq*) data;
-	inet_ntop(AF_INET, &(req->dst), addr, INET_ADDRSTRLEN);
-	return addr;
-}
 
 static void dtrack_store_remap_probe(const struct dtrack *dt, /* {{{ */
 		const struct path *p, uint8_t ttl, uint8_t flowid,
@@ -836,14 +758,11 @@ static void dtrack_store_remap_probe(const struct dtrack *dt, /* {{{ */
 
 static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 		uint32_t dst, uint8_t ttl, const char *timestr, 
-        int64_t transaction_id, int64_t from_transaction_id, int fromremap)
+        int64_t transaction_id, int64_t from_transaction_id, int from_remap)
 {
-	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
-
-	logd(LOG_INFO, "%s: locking dst=%s from=%d\n", __func__, addr, fromremap);
-	
-	if(fromremap == 1) pthread_mutex_lock(&dt->remap_mutex);
+    /* A retrace request came from remap (probe_remap_cb) already has dt->mutex 
+        locked. We need to test to avoid deadlock and lock the proper mutext.*/
+	if(from_remap == 1) pthread_mutex_lock(&dt->remap_mutex);
 	else pthread_mutex_lock(&dt->mutex);
 	
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
@@ -866,30 +785,26 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	}
 
 	map_assert_insert(dt->retrace_all, &(req->dst), req);
-	if(fromremap == 1) dlist_push_left(dt->retrace_fifo, req);
+	
+    /* A retrace request came from remap has priority. */
+    if(from_remap == 1) dlist_push_left(dt->retrace_fifo, req);
 	else dlist_push_right(dt->retrace_fifo, req);
 	dtrack_retrace_next(dt);
 
 	out:
-	logd(LOG_INFO, "%s: unlocking dst=%s from=%d\n", __func__, addr, fromremap);
-	if(fromremap == 1) pthread_mutex_unlock(&dt->remap_mutex);
+	if(from_remap == 1) pthread_mutex_unlock(&dt->remap_mutex);
 	else pthread_mutex_unlock(&dt->mutex);
 } /* }}} */
 
 static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
-	logd(LOG_INFO, "%s: RETRACE CURR %d\n", __func__, map_count(dt->retrace_curr));
 	if(map_count(dt->retrace_curr) >= DTRACK_PARISTR_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
 	dtrack_budget_remap_start(dt, req);
 	map_assert_insert(dt->retrace_curr, &(req->dst), req);
 	prober_remap(dt->prober, req);
-	
-	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &req->dst, addr, INET_ADDRSTRLEN);
-	logd(LOG_INFO, "%s: remapping %s\n", __func__, addr);
 	return;
 } /* }}} */
 
@@ -1085,69 +1000,40 @@ static char * dtrack_ident_str(void)/*{{{*/
 	return ident;
 }/*}}}*/
 
-static int dtrack_cmp_dst(void *vd1, void *vd2, void *dummy) /* {{{ */
-{                                                                     
-    uint32_t *d1 = (uint32_t*)vd1;                                    
-    uint32_t *d2 = (uint32_t*)vd2;                                    
-    return *d1 - *d2;                                                 
-} /* }}} */                                                           
-
-static char* dtrack_str_dst(void *dst){ /* {{{ */
-    char *addr = (char*)malloc(INET_ADDRSTRLEN * sizeof(char)); 
-    inet_ntop(AF_INET, (uint32_t*)dst, addr, INET_ADDRSTRLEN);
-
-    return addr;
-} /* }}} */
-
-static void dtrack_refresh_overlap_budget(struct dtrack *dt){ /* {{{ */
-
-    struct timespec now, diff;
-    
-    /* Difference from now to last refresh */
-    clock_gettime(CLOCK_REALTIME, &now);
-    timespec_sub(now, dt->tstamp_overlap_refresh, &diff); 
-    
-    struct timespec min_refresh = {REFRESH_OVERLAP_INTERVAL,0};
-    if(timespec_cmp(diff, min_refresh) < 0) return;
-    
-    logd(LOG_INFO,"%s: overlap budget refreshing\n",__func__);
-    pthread_mutex_lock(&dt->mutex);
-    dtrack_reset_overlap_budget(dt);       
-    clock_gettime(CLOCK_REALTIME, &dt->tstamp_overlap_refresh);
-    pthread_mutex_unlock(&dt->mutex);
-
-    return;
-} /* }}} */
-
-static void dtrack_reset_overlap_budget(struct dtrack *dt){ /* {{{ */
-    logd(LOG_INFO,"%s: overlap budget reseting\n",__func__);
-    
-    for(int i = 0; i < dt->dstcnt; ++i){
-        if(dt->overlap_budget[i] < OVERLAP_MAX_CHARGE) {
-            dt->overlap_budget[i] += OVERLAP_BUDGET_CHARGE;
-        }
-    }
-} /* }}} */
-
-static uint8_t dtrack_get_overlap_budget(struct dtrack *dt, 
-    uint32_t dst) { /* {{{ */
-    for(int i = 0; i < dt->dstcnt; ++i) {
-        if(dt->dstlist[i] == dst)
-            return dt->overlap_budget[i];
-    }
-    logd(LOG_INFO,"%s: no matches\n",__func__);
+static int dtrack_epoch_is_pending(void *vt, uint32_t dst) /* {{{ */
+{
+    struct dtrack *dt = (struct dtrack *)vt;
+    if(!map_find(dt->epoch_set, &dst, NULL)) return 0;
+    char *state = (char*)map_find(dt->epoch_set, &dst, NULL);
+    if(*state == EPOCH_PENDING_STATE) return 1;
     return 0;
 } /* }}} */
 
-static void dtrack_set_overlap_budget(struct dtrack *dt, 
-        uint32_t dst, uint8_t newval) { /* {{{ */
-    for(int i = 0; i < dt->dstcnt; ++i) {
-        if(dt->dstlist[i] == dst) {
-            dt->overlap_budget[i] = newval;
-            return;
-        }
-    }
-    logd(LOG_INFO,"%s: no matches\n",__func__);
+static char* dtrack_epoch_remapped_state() /* {{{ */
+{
+    char *state_ptr = (char*)malloc(sizeof(char));
+    *state_ptr = EPOCH_REMAPPED_STATE;
+    return state_ptr;
 } /* }}} */
 
+static char* dtrack_epoch_pending_state() /* {{{ */
+{
+    char *state_ptr = (char*)malloc(sizeof(char));
+    *state_ptr = EPOCH_PENDING_STATE;
+    return state_ptr;
+} /* }}} */
+
+static void dtrack_epoch_set_free(void *key, void *value, /* {{{ */ 
+        void *dummy)
+{ 
+    free((uint32_t*)key);
+    free((char*)value);
+} /* }}} */
+
+static uint32_t* uint32dup(uint32_t uint32) /* {{{ */
+{
+    uint32_t *uint32_ptr = (uint32_t*)malloc(sizeof(uint32_t));
+    *uint32_ptr = uint32;
+    return uint32_ptr;
+} /* }}} */
 
