@@ -17,48 +17,48 @@
 #define DTRACK_PARISTR_INSTANCES 5
 
 struct dtrack {
-	/* configuration: */
-	uint32_t *dstlist;
-	int dstcnt;
-	double budget;
-	double budgetfull;
-	double budgetfix;
-	int budgetctrl;
-	int minperiod;
-	int maxperiod;
-	int tools;
-	int overlap_remap;
-	uint32_t flags;
+    /* configuration: */
+    uint32_t *dstlist;
+    int dstcnt;
+    double budget;
+    double budgetfull;
+    double budgetfix;
+    int budgetctrl;
+    int minperiod;
+    int maxperiod;
+    int tools;
+    int overlap_remap;
+    uint32_t flags;
 
-	/* state: */
-	struct timespec tstamp;
-	struct timespec realloc_tstamp;
-	struct timespec realloc_period;
-	int pending_probes;
-	int remap_pending_probes;
+    /* state: */
+    struct timespec tstamp;
+    struct timespec realloc_tstamp;
+    struct timespec realloc_period;
+    int pending_probes;
+    int remap_pending_probes;
 
-	/* remapping queues: */
-	struct pavl_map *retrace_all;
-	struct pavl_map *retrace_curr;
-	struct dlist *retrace_fifo;
+    /* remapping queues: */
+    struct pavl_map *retrace_all;
+    struct pavl_map *retrace_curr;
+    struct dlist *retrace_fifo;
 
-	/* topology data: */
-	struct pavl_map *dst2path;
-	struct pavl_map *iface2info;
-	struct pathdb *pathdb;
+    /* topology data: */
+    struct pavl_map *dst2path;
+    struct pavl_map *iface2info;
+    struct pathdb *pathdb;
 
-	/* helper modules: */
-	struct alloc *alloc;
-	struct seq *seq;
-	struct prober *prober;
-	struct prober *remap_prober;
-	struct rmpcost *rmpcost;
+    /* helper modules: */
+    struct alloc *alloc;
+    struct seq *seq;
+    struct prober *prober;
+    struct prober *remap_prober;
+    struct rmpcost *rmpcost;
     int64_t transaction_id;
 
-	/* output: */
-	char *newpath_post;
-	struct cyclic *pathfd;
-	struct cyclic *probefd;
+    /* output: */
+    char *newpath_post;
+    struct cyclic *pathfd;
+    struct cyclic *probefd;
     struct cyclic *remapfd;
 
     /* overlap control: */
@@ -71,15 +71,15 @@ struct dtrack {
     short int epoch_pending_stack;
     int curr_remap_transaction_id;
 
-	/* threading: */
-	pthread_t thread;
-	pthread_mutex_t mutex;
-	pthread_mutex_t remap_mutex;
+    /* threading: */
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    pthread_mutex_t remap_mutex;
 };
 
 struct ifinfo {
-	int refs;
-	struct timespec tstamp;
+    int refs;
+    struct timespec tstamp;
 };
 
 struct intersection {
