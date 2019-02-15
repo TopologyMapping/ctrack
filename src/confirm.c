@@ -74,7 +74,7 @@ struct event {
 static void * confirm_thread(void *vconfirm);
 static int confirm_recv(const struct packet *packet, void *confirm);
 static int confirm_recv_parse(const struct packet *pkt, uint32_t *dst,
-	       uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid);
+		   uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid);
 static void confirm_sendevent(struct confirm *confirm, struct event *ev);
 
 static void confirm_mutex_unlock(void *vmutex);
@@ -271,7 +271,7 @@ static int confirm_recv(const struct packet *pkt, void *vconfirm) /* {{{ */
 } /* }}} */
 
 static int confirm_recv_parse(const struct packet *pkt, uint32_t *dst, /*{{{*/
-	       uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid)
+		   uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid)
 {
 	struct libnet_ipv4_hdr *rip;
 	struct libnet_icmpv4_hdr *ricmp;
@@ -427,7 +427,7 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	logd(LOG_DEBUG, "%s duplicate query. dropped.\n", __func__);
 	out_noconfirm:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-    query->cb(query);
+	query->cb(query);
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	return;
@@ -493,7 +493,7 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	pavl_assert_delete(conf->events, query->event);
 	event_destroy(query->event);
 	query->cb(query);
-    return;
+	return;
 
 	out_spurious:
 	inet_ntop(AF_INET, &(ev->query->dst), dump, INET_ADDRSTRLEN);
@@ -528,7 +528,7 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 
 void confirm_query_destroy(struct confirm_query *query)
 {
-    free(query->triggertime);
+	free(query->triggertime);
 	free(query);
 }
 

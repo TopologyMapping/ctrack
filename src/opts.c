@@ -28,10 +28,10 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf("         -s FILE -S SECS -p PATH\n");
-printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
-printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
-printf("         [-H FLOAT] [-G]\n");
+printf("		 -s FILE -S SECS -p PATH\n");
+printf("		 [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
+printf("		 [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
+printf("		 [-H FLOAT] [-G]\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -85,7 +85,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->num_path_aliases = 10;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
-    opts->start_transaction_id = 1;
+	opts->start_transaction_id = 1;
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
@@ -96,7 +96,7 @@ struct opts * opts_parse(int argc, char **argv)
 
 	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
-        switch(opt) {
+		switch(opt) {
 		case 'F':
 			opts->overlap_remap = 1;
 			break;
@@ -203,11 +203,11 @@ struct opts * opts_parse(int argc, char **argv)
 		case 't':
 			opts->skip_tracking = 1;
 			break;
-        case 'I':
-            opts->start_transaction_id = atoi(optarg);
-            if(opts->start_transaction_id <= 0) 
-                opts->start_transaction_id = 1;
-            break;
+		case 'I':
+			opts->start_transaction_id = atoi(optarg);
+			if(opts->start_transaction_id <= 0) 
+				opts->start_transaction_id = 1;
+			break;
 		default:
 			goto out_eval;
 			break;

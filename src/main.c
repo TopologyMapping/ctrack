@@ -77,7 +77,7 @@ int main(int argc, char **argv)
 	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0600);
 	if(opts->lockfile_fd < 0) goto out_opts;
 	
-    if(flock(opts->lockfile_fd, LOCK_EX | LOCK_NB)) goto out_file;
+	if(flock(opts->lockfile_fd, LOCK_EX | LOCK_NB)) goto out_file;
 
 	logd(5, "%s:%d: initialization complete\n", __FILE__, __LINE__);
 	if(demux_init(opts->iface)) goto out_unlock;

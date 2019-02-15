@@ -9,31 +9,31 @@
 struct prober;
 
 struct probereq {
-    int request;
-    int pending;
-    uint32_t dst;
-    uint8_t ttl;
-    char *timestr;
-    char *hopstr; /* remaproute specific */
-    void *data; /* user data (never touched) */
-    int64_t transaction_id;
-    int64_t from_transaction_id; /* > 0 if it came from a overlap. */
+	int request;
+	int pending;
+	uint32_t dst;
+	uint8_t ttl;
+	char *timestr;
+	char *hopstr; /* remaproute specific */
+	void *data; /* user data (never touched) */
+	int64_t transaction_id;
+	int64_t from_transaction_id; /* > 0 if it came from a overlap. */
 };
 
 enum remapper {
-    PROBER_REMAP_REMAPRT = 1,
-    PROBER_REMAP_PARISTR = 2
+	PROBER_REMAP_REMAPRT = 1,
+	PROBER_REMAP_PARISTR = 2
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
  * and must be freed by the callback function. */
 typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, int ttl,
-        int nprobes, void *user_data);
+		int nprobes, void *user_data);
 
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */
 typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
-        uint32_t answer_ip, void *user_data, char *triggertime);
+		uint32_t answer_ip, void *user_data, char *triggertime);
 
 /* a prober is a dtrack-oriented wrapper around paris-traceroute and the
  * confirm module. [device] should be the name of the interface used by the
@@ -42,8 +42,8 @@ typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
  * [user_data] when the confirmation modules answers a probe request and when
  * paris-traceroute finishes running a trace request, respectively. */
 struct prober * prober_create(const struct opts *opts,
-        prober_probe_cb probe_cb, prober_trace_cb trace_cb,
-        void *user_data,  uint16_t icmpinc);
+		prober_probe_cb probe_cb, prober_trace_cb trace_cb,
+		void *user_data,  uint16_t icmpinc);
 void prober_destroy(struct prober *p);
 
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a
@@ -57,8 +57,8 @@ void prober_remap(struct prober *p, const struct probereq *req);
 
 /* this function duplicates timestr */
 struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
-    const char *timestr, const char *hopstr, int64_t transaction_id, 
-    int64_t from_transaction_id);
+	const char *timestr, const char *hopstr, int64_t transaction_id, 
+	int64_t from_transaction_id);
 
 void prober_request_destroy(struct probereq *req);
 void prober_request_destroy_map(void *key, void *value, void *dummy);

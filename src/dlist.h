@@ -31,10 +31,10 @@ void *dlist_find_remove(struct dlist *dl, void *data,
 		int (*cmp)(void *a, void *b, void *d), void *user_data);
 
 int dlist_search(struct dlist *dl, void *data,
-        int (*cmp)(void *a, void *b, void *d), void *user_data);
+		int (*cmp)(void *a, void *b, void *d), void *user_data);
 
 char* dlist_str(struct dlist *dl, char* (*convert_str)(void *),
-        int max_size, char *delimiter);
+		int max_size, char *delimiter);
 
 int dlist_empty(struct dlist *dl);
 
