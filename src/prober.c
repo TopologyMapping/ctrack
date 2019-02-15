@@ -55,7 +55,7 @@ static void prober_tracedata_destroy(struct tracedata *data);
 struct prober * prober_create(const struct opts *opts, /* {{{ */
 		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
 	struct prober *prober = malloc(sizeof(struct prober));
-    if(!prober) logea(__FILE__, __LINE__, NULL);
+	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;

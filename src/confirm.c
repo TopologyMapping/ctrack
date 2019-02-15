@@ -74,7 +74,7 @@ struct event {
 static void * confirm_thread(void *vconfirm);
 static int confirm_recv(const struct packet *packet, void *confirm);
 static int confirm_recv_parse(const struct packet *pkt, uint32_t *dst,
-	       uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid);
+		   uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid);
 static void confirm_sendevent(struct confirm *confirm, struct event *ev);
 
 static void confirm_mutex_unlock(void *vmutex);
@@ -271,7 +271,7 @@ static int confirm_recv(const struct packet *pkt, void *vconfirm) /* {{{ */
 } /* }}} */
 
 static int confirm_recv_parse(const struct packet *pkt, uint32_t *dst, /*{{{*/
-	       uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid)
+		   uint8_t *ttl, uint8_t *flowid, uint32_t *ip, uint16_t icmpid)
 {
 	struct libnet_ipv4_hdr *rip;
 	struct libnet_icmpv4_hdr *ricmp;
