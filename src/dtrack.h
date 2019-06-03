@@ -14,7 +14,7 @@
 #define DTRACK_FLAG_DONE 2
 #define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
-#define DTRACK_PARISTR_INSTANCES 5
+#define DTRACK_PARISTR_INSTANCES 50
 
 struct dtrack {
 	/* configuration: */
@@ -60,6 +60,7 @@ struct dtrack {
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
 	struct cyclic *remapfd;
+	struct cyclic *lczfd;
 
 	/* overlap control: */
 	uint8_t *overlap_budget;
