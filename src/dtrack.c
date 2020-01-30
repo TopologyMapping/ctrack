@@ -2,6 +2,12 @@
 /* _GNU_SOURCE needed for reentrant mutexes. */
 #define MAX_PATH_LENGTH 32
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -658,7 +664,7 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
 	/* Waits until all results of all probes are processed */
 	logd(LOG_INFO, "%s: epoch: waiting probes\n", __func__);
 	while(dt->remap_pending_probes > 0){
-		sleep(0.01);
+		nanosleep((const struct timespec[]){{0, 500000000L}}, NULL);
 	}
 	logd(LOG_INFO, "%s: epoch: finish waiting probes\n", __func__);
 

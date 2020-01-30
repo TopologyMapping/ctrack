@@ -4,6 +4,12 @@
 #include <unistd.h>
 #include <assert.h>
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <arpa/inet.h>

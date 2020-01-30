@@ -5,6 +5,12 @@
 #include <assert.h>
 #include <sys/stat.h>
 
+#ifdef __FreeBSD__
+	#include <sys/types.h>
+	#include <sys/socket.h>
+	#include <netinet/in.h>
+#endif
+
 #include <arpa/inet.h>
 
 #include "prober.h"

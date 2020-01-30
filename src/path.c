@@ -5,6 +5,12 @@
 #include <assert.h>
 #include <errno.h>
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #include "timespec.h"
 #include "log.h"
 #include "pavl.h"

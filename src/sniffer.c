@@ -3,8 +3,14 @@
 #include <string.h>
 #include <errno.h>
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #include <pthread.h>
-#include <pcap.h>
+#include <pcap/pcap.h>
 #include <arpa/inet.h>
 
 #include "log.h"
@@ -143,7 +149,7 @@ static int sniffer_openpcap(struct sniffer *s, pcap_if_t *iface) /* {{{ */
 	char errbuf[PCAP_ERRBUF_SIZE];
 	
 	errbuf[0] = '\0';
-	s->pcap = pcap_open_live(s->ifname, 65535, 1, 0, errbuf);
+	s->pcap = pcap_open_live(s->ifname, 65535, 1, 100, errbuf);
 	if(strlen(errbuf) > 0) {
 		logd(LOG_DEBUG, "%s:%d: %s\n", __FILE__, __LINE__, errbuf);
 	}

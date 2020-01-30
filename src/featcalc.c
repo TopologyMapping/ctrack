@@ -2,6 +2,12 @@
 #include <inttypes.h>
 #include <assert.h>
 
+#ifdef __FreeBSD__
+        #include <sys/time.h>
+#else
+        #include <time.h>
+#endif
+
 #include "map.h"
 #include "prevcalc.h"
 #include "timespec.h"

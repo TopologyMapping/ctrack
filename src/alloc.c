@@ -5,6 +5,12 @@
 #include <string.h>
 #include <arpa/inet.h>
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #include <nlopt.h>
 
 #include "timespec.h"

@@ -1,7 +1,7 @@
 #ifndef __DEMUX_H__
 #define __DEMUX_H__
 
-#include <pcap.h>
+#include <pcap/pcap.h>
 
 #define DEMUX_BUFSZ 8096 /* maximum number of packets pending for processing */
 

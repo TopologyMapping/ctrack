@@ -7,7 +7,13 @@
 #include <arpa/inet.h>
 #include <assert.h>
 
-#include <pcap.h>
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
+#include <pcap/pcap.h>
 #include <libnet.h>
 
 #include "sniffer.h"

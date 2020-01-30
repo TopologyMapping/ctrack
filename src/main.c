@@ -1,6 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
-#include <pcap.h>
+#include <pcap/pcap.h>
 #include <signal.h>
 #include <errno.h>
 #include <time.h>

@@ -1,7 +1,12 @@
 #ifndef __FEATCALC_H__
 #define __FEATCALC_H__
 
-#include <time.h>
+#ifdef __FreeBSD__
+	#include <sys/time.h>
+#else
+	#include <time.h>
+#endif
+
 #include "opts.h"
 #include "path.h"
 

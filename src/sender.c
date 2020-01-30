@@ -5,6 +5,12 @@
 #include "sender.h"
 #include "log.h"
 
+#ifdef __FreeBSD__
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <netinet/in.h>
+#endif
+
 #define SENDER_TOS 0
 #define SENDER_ID 1
 #define SENDER_FRAG 0

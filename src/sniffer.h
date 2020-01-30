@@ -1,7 +1,7 @@
 #ifndef __SNIFFER_H__
 #define __SNIFFER_H__
 
-#include <pcap.h>
+#include <pcap/pcap.h>
 
 struct sniffer;
 
