@@ -18,8 +18,6 @@ stamp-h1
 src/.deps/
 src/Makefile
 src/Makefile.in
-*.o
-*.txt
 tests/.deps/
 tests/Makefile
 tests/Makefile.in

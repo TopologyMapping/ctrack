@@ -33,7 +33,6 @@ void map_destroy(struct pavl_map *, map_item_func *);
 void *map_insert(struct pavl_map *, const void *, void *);
 void *map_delete(struct pavl_map *, const void *);
 void *map_find(const struct pavl_map *, const void *, const void **);
-void *map_replace(struct pavl_map *, void *, void *);
 void map_assert_insert(struct pavl_map *, const void *, void *);
 void *map_assert_delete(struct pavl_map *, const void *);
 

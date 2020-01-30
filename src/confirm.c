@@ -406,7 +406,7 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	assert(ev->type == EVENT_QUERY);
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &query->dst, addr, INET_ADDRSTRLEN)) goto out;
-	logd(LOG_EXTRA, "event_run query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
+	logd(LOG_EXTRA, "query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
 				query->flowid);
 
 	if(query->ntries == 0) goto out_noconfirm;
@@ -443,7 +443,7 @@ static void event_run_sendpacket(struct confirm *conf, struct event *ev)
 	data = confirm_data_pack(query->ttl, query->flowid);
 
 	sender_send_icmp(conf->sender, query->dst, query->ttl,
-		54321, conf->icmpid, data);
+		checksum, conf->icmpid, data);
 
 	query->trynum++;
 	query->lastpkt = ev->time;
@@ -500,8 +500,6 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	logd(5, "%s no query for dst=%s ttl=%d flow=%d\n", __func__,
 			dump, ev->query->ttl, ev->query->flowid);
 	out:
-	logd(5, "%s timeout for dst=%s ttl=%d flow=%d\n", __func__,
-			dump, ev->query->ttl, ev->query->flowid);
 	confirm_query_destroy(ev->query);
 } /* }}} */
 
@@ -528,7 +526,6 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 
 void confirm_query_destroy(struct confirm_query *query)
 {
-	free(query->triggertime);
 	free(query);
 }
 

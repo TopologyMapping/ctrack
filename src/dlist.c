@@ -1,10 +1,8 @@
 #include <stdlib.h>
 #include <assert.h>
-#include <stdio.h>
 
 #include "dlist.h"
 #include "log.h"
-#include "string.h"
 
 struct dlist *dlist_create(void) /* {{{ */
 {
@@ -67,24 +65,6 @@ void *dlist_pop_right(struct dlist *dl) /* {{{ */
 	return data;
 } /* }}} */
 
-void *dlist_push_left(struct dlist *dl, void *data) /* {{{ */
-{
-	struct dnode *node = malloc(sizeof(struct dnode));
-	if(!node) logea(__FILE__, __LINE__, NULL);
-
-	node->data = data;
-	node->prev = NULL;
-	node->next = dl->head;
-
-	if(dl->head) dl->head->prev = node;
-	dl->head = node;
-
-	if(dl->tail == NULL) dl->tail = node;
-
-	dl->count++;
-	return data;
-} /* }}} */
-
 void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 {
 	struct dnode *node = malloc(sizeof(struct dnode));
@@ -101,34 +81,6 @@ void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 
 	dl->count++;
 	return data;
-} /* }}} */
-
-char* dlist_str(struct dlist *dl, char* (*convert_str)(void*), /* {{{ */
-		int max_size, char *delimiter)
-{
-	if(max_size <= 0) return NULL;				   
-	
-	/* 10 for empty. */
-	char *str = (char*)calloc(10 + max_size, sizeof(char));
-	if(!str) return NULL;
-
-	struct dnode *curr;							 
-	for(curr = dl->head; curr; curr = curr->next) { 
-		if(!curr->data) continue;
-		char *data_str = convert_str(curr->data);
-		strcat(str, data_str); 
-		strcat(str, delimiter);
-		free(data_str);
-	}											   
-
-	if(strlen(str) == 0){
-		free(str);
-		return NULL;
-	}
-	
-	str[strlen(str)-1] = '\0'; /* removes last delimiter */
-	return str;
-
 } /* }}} */
 
 void *dlist_find_remove(struct dlist *dl, void *data, /* {{{ */
@@ -148,18 +100,6 @@ void *dlist_find_remove(struct dlist *dl, void *data, /* {{{ */
 		return ptr;
 	}
 	return NULL;
-} /* }}} */
-
-int dlist_search(struct dlist *dl, void *data, /* {{{ */
-		int (*cmp)(void *a, void *b, void *d), void *user_data)
-{
-	struct dnode *curr;
-	for(curr = dl->head; curr; curr = curr->next) {   
-		if(!curr->data) continue;					 
-		if(cmp(curr->data, data, user_data)) continue;
-		return 1;									 
-	}												 
-	return 0;										 
 } /* }}} */
 
 int dlist_empty(struct dlist *dl) /* {{{ */
