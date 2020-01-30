@@ -60,6 +60,13 @@ struct opts {
 	int num_path_aliases;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
+
+	/* Forces DTrack remap all destinations that contains a hop
+	 * recently changed. */
+	int overlap_remap;
+   
+	 /* Verifies if there is a start transaction*/
+	uint64_t start_transaction_id;
 };
 
 /* prints command line parameter information. */

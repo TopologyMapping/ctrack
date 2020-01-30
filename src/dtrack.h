@@ -14,7 +14,7 @@
 #define DTRACK_FLAG_DONE 2
 #define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
-#define DTRACK_PARISTR_INSTANCES 5
+#define DTRACK_PARISTR_INSTANCES 50
 
 struct dtrack {
 	/* configuration: */
@@ -27,6 +27,7 @@ struct dtrack {
 	int minperiod;
 	int maxperiod;
 	int tools;
+	int overlap_remap;
 	uint32_t flags;
 
 	/* state: */
@@ -34,11 +35,12 @@ struct dtrack {
 	struct timespec realloc_tstamp;
 	struct timespec realloc_period;
 	int pending_probes;
+	int remap_pending_probes;
 
 	/* remapping queues: */
 	struct pavl_map *retrace_all;
-	struct dlist *retrace_fifo;
 	struct pavl_map *retrace_curr;
+	struct dlist *retrace_fifo;
 
 	/* topology data: */
 	struct pavl_map *dst2path;
@@ -49,21 +51,42 @@ struct dtrack {
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
+	struct prober *remap_prober;
 	struct rmpcost *rmpcost;
-	
+	int64_t transaction_id;
+
 	/* output: */
 	char *newpath_post;
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
+	struct cyclic *remapfd;
+	struct cyclic *lczfd;
+
+	/* overlap control: */
+	uint8_t *overlap_budget;
+	struct timespec tstamp_overlap_refresh;
+
+	/* Epoch management: */
+	struct pavl_map *epoch_set;
+	short int epoch_lock;
+	short int epoch_pending_stack;
+	int curr_remap_transaction_id;
 
 	/* threading: */
 	pthread_t thread;
 	pthread_mutex_t mutex;
+	pthread_mutex_t remap_mutex;
 };
 
 struct ifinfo {
 	int refs;
 	struct timespec tstamp;
+};
+
+struct intersection {
+	int * intersects;
+	int pos; // Next free position
+	int already_queued;
 };
 
 struct dtrack * dtrack_create(const struct opts *opts);

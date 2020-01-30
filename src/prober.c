@@ -53,13 +53,13 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
+		prober_probe_cb p, prober_trace_cb t, void *cb_data, uint16_t icmpinc) {
 	struct prober *prober = malloc(sizeof(struct prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(opts->iface, opts->icmpid);
+	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc);
 	prober->paristr_path = strdup(opts->paristr_path);
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
@@ -85,11 +85,12 @@ void prober_destroy(struct prober *p) { /* {{{ */
 } /* }}} */
 
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
-		uint8_t flowid)
+		uint8_t flowid, char *triggertime)
 {
 	struct confirm_query *q = confirm_query_create(dst, ttl, flowid);
 	q->cb = prober_probe_reply;
 	q->data = p;
+	q->triggertime = strdup(triggertime);
 	p->refcnt++;
 	confirm_query(p->confirm, q);
 } /* }}} */
@@ -127,7 +128,7 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
-	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data);
+	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, q->triggertime);
 	confirm_query_destroy(q);
 	p->refcnt--;
 	return;
@@ -222,7 +223,8 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
  * probereq implementations
  ****************************************************************************/
 struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
-		uint8_t ttl, const char *timestr, const char *hopstr)
+		uint8_t ttl, const char *timestr, const char *hopstr,
+		int64_t transaction_id, int64_t from_transaction_id)
 {
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);
@@ -232,6 +234,8 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	assert(ttl < 64);
 	req->ttl = ttl;
 	req->timestr = strdup(timestr);
+	req->transaction_id = transaction_id;
+	req->from_transaction_id = from_transaction_id;
 	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
 	req->hopstr = NULL;
 	if(hopstr) {
@@ -255,7 +259,7 @@ void prober_request_destroy_map(void *key, void *value, void *dummy)/*{{{*/
 	prober_request_destroy((struct probereq *)value);
 }/*}}}*/
 
-int prober_request_cmp_dst(const void *vr1, const void *vr2, void *d)/*{{{*/
+int prober_request_cmp_dst(void *vr1, void *vr2, void *d)/*{{{*/
 {
 	struct probereq *r1 = (struct probereq *)vr1;
 	struct probereq *r2 = (struct probereq *)vr2;
@@ -306,11 +310,13 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr",
 				req->timestr, addr);
 
-		char *fmt = "%s -a exhaustive -n -p icmp %s > %s";
+		// Using scamper instead of paristr
+		char *fmt = "sudo %s -c \"trace -P ICMP-paris -d 54321\" -O planetlab -i %s > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->paristr_path, addr, data->outfile);
+
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}

@@ -26,6 +26,7 @@ struct confirm_query {
 	struct timespec start;
 	struct timespec lastpkt;
 	struct timespec answertime;
+	char *triggertime;
 	void *event;
 };
 
