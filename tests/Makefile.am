@@ -1,7 +1,7 @@
 AUTOMAKE_OPTIONS = subdir-objects
 
 noinst_PROGRAMS = test-seq test-path test-pac test-pathdb test-features \
-		  test-nn4
+		  test-nn4 test-events
 
 test_seq_SOURCES = test-seq.c ../src/seq.c ../src/seq.h \
 		   ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
@@ -42,6 +42,14 @@ test_nn4_SOURCES = test-nn4.c ../src/nn4.c ../src/nn4.h \
 		   ../src/opts.c ../src/opts.h \
 		   ../src/timespec.c ../src/timespec.h
 
+test_events_SOURCES = test-events.c ../src/path.c ../src/path.h \
+		    ../src/timespec.c ../src/timespec.h \
+		    ../src/dlist.c ../src/dlist.h \
+		    ../src/pavl.c ../src/pavl.h ../src/map.c ../src/map.h \
+		    ../src/log.c ../src/log.h ../src/cyc.c ../src/cyc.h \
+		    ../src/events.c ../src/events.h
+
+
 clean-local:
 	-rm -rf test-pac.log.*
 	-rm -rf test-path.log.*
@@ -49,6 +57,7 @@ clean-local:
 	-rm -rf test-seq.log.*
 	-rm -rf test-features.log.*
 	-rm -rf test-nn4.log.*
+	-rm -rf test-events.log.*
 
 test:
 	./test-path
@@ -57,6 +66,7 @@ test:
 	./test-features
 	./test-nn4
 	./test-seq
+	./test-events
 
 test-valgrind:
 	valgrind --leak-check=full --show-reachable=yes ./test-path
@@ -65,3 +75,4 @@ test-valgrind:
 	valgrind --leak-check=full --show-reachable=yes ./test-features
 	valgrind --leak-check=full --show-reachable=yes ./test-nn4
 	valgrind --leak-check=full --show-reachable=yes ./test-seq
+	valgrind --leak-check=full --show-reachable=yes ./test-events
