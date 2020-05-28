@@ -173,13 +173,13 @@ static double * alloc_optimize(struct alloc *a, /* {{{ */
 
 	if(nlopt_set_lower_bounds1(nlo, a->min_rate) < 0) goto out_nlo;
 	if(nlopt_set_upper_bounds1(nlo, a->max_rate) < 0) goto out_nlo;
-	if(nlopt_set_xtol_abs1(nlo, 1e-3/map_count(dst2path)) < 0) goto out_nlo;
+	if(nlopt_set_xtol_abs1(nlo, 1e-5) < 0) goto out_nlo;
 	if(nlopt_set_maxtime(nlo, 60) < 0) goto out_nlo;
 	if(nlopt_set_min_objective(nlo, opt_expected_missed_changes, a) < 0) {
 		goto out_nlo;
 	}
 	if(nlopt_add_inequality_constraint(nlo, opt_probing_budget_constraint,
-			a, 1e-9) < 0) {
+			a, 1e-5) < 0) {
 		goto out_nlo;
 	}
 
@@ -212,10 +212,15 @@ static void alloc_min_max_rates(struct alloc *alloc, /* {{{ */
 	alloc->min_rate = 1.0/opts->probing_budget/opts->max_probe_period;
 	alloc->max_rate = 1.0/opts->probing_budget/opts->min_probe_period;
 	if(alloc->min_rate > 1.0/opts->dstcnt) {
-		alloc->min_rate = 1.0/opts->dstcnt;
+		/* Minimum allocation exceeds full budget. */
+		alloc->min_rate = 1.0/opts->dstcnt - 1e-5;
 	}
-	if(alloc->max_rate < 1.0/opts->dstcnt) {
-		alloc->max_rate = 1.0/opts->dstcnt;
+	if(alloc->max_rate > 1.0) {
+		/* A path cannot receive more than the maximum budget. */
+		alloc->max_rate = 1.0 - 1e-5;
+	} else if(alloc->max_rate < 1.0/opts->dstcnt) {
+		/* Increase max rate to allow allocation of full budget. */
+		alloc->max_rate = 1.0/opts->dstcnt + 1e-5;
 	}
 	logd(LOG_INFO, "%s: %.9lf < probing rate < %.9lf\n", __func__,
 			alloc->min_rate, alloc->max_rate);
