@@ -46,6 +46,7 @@ printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
+printf("\t-J Skip x fields in -E file\n");
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
@@ -64,7 +65,7 @@ printf("\t-t\t\ttest run. measure once and exit.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:GE:I";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:J:x:C:o:PR:H:tA:GE:I";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -94,6 +95,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->signals_source = NULL;
 	opts->emulator_paths_fn = NULL;
 	opts->ignore_signals = 0;
+        opts->skip_fields = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		struct stat statbuf;
@@ -214,6 +216,10 @@ struct opts * opts_parse(int argc, char **argv)
 		case 't':
 			opts->skip_tracking = 1;
 			break;
+		case 'J':
+			opts->skip_fields = atoi(optarg);
+			break;
+
 		default:
 			goto out_eval;
 			break;

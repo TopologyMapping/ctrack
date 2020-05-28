@@ -19,12 +19,17 @@
 /* This many fields will be skipped before to compute what is given
  * to path_create_str().  Note that the SIGNAL_COLUMN below must be
  * skipped.  */
-#define PATHS_SKIP_FIELDS 6
+#define PATHS_SKIP_FIELDS 11
 
 /* This (zero-based) column index will be used to decide whether the path
  * change should be reported back to DTrack or not.  A value of 0 means no
  * signal (not reported), and vice-versa.  */
 #define PATHS_SIGNAL_COLUMN 5
+
+#define SIG_NO_MSR '0'
+#define SIG_ONE_MSR '1'
+#define SIG_MUL_MSR '2'
+#define SIG_FP_MSR '3'
 
 /*****************************************************************************
  * static declarations
@@ -38,6 +43,7 @@ struct prober_emu {
 	struct path *next_path;
 	int next_path_sig;
 	int ignore_signals;
+        int skip_fields;
 };
 
 static struct prober_emu *static_pe;
@@ -100,6 +106,8 @@ struct prober * prober_emulator_create(const struct opts *opts, /* {{{ */
 
 	pe->dt = (struct dtrack *)cb_data;
 	pe->pathdb = pathdb_create(1);
+
+        pe->skip_fields = opts->skip_fields;
 
 	logd(LOG_INFO, "%s:%d opening %s\n", __FILE__, __LINE__,
 			opts->emulator_paths_fn);
@@ -218,10 +226,13 @@ static struct path * prober_emu_next_path(struct prober_emu *pe,/*{{{*/
 		return NULL;
 
 	char *start = line;
-	for(int j = 0; j < PATHS_SKIP_FIELDS; j++) {
-		if(j == PATHS_SIGNAL_COLUMN) {
+	for(int j = 0; j < pe->skip_fields; j++) {
+		if(j == PATHS_SIGNAL_COLUMN && !pe->ignore_signals) {
 			assert(*(start+1) = ' ');
-			assert(*start == '0' || *start == '1');
+			assert(*start == SIG_NO_MSR || \
+                            *start == SIG_ONE_MSR || \
+                            *start == SIG_MUL_MSR || \
+                            *start == SIG_FP_MSR);
 			if(signal) *signal = (*start == '1');
 		}
 		start = strchr(start, ' ') + 1;

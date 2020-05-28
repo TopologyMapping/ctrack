@@ -24,6 +24,7 @@
 #define DTRACK_PROBE_STATUS_MATCH 0
 #define DTRACK_PROBE_STATUS_CHANGE 1
 
+#define MAX_DEFICIT -5000
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -407,6 +408,12 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 static void dtrack_signal_cb(uint32_t dst, void *vtrack)/*{{{*/
 {
 	struct dtrack *dt = (struct dtrack *)vtrack;
+
+        if(dt->budgetfix < MAX_DEFICIT){
+          logd(LOG_INFO, "%d: skipping remapping %lf\n", __func__, dt->budgetfix);
+          return;
+        }
+
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 

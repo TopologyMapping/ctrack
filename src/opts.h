@@ -75,6 +75,7 @@ struct opts {
 	char *emulator_paths_fn;
 	/* honor signals by default, but can ignore (-I) */
 	int ignore_signals;
+	int skip_fields;
 };
 
 /* prints command line parameter information. */
