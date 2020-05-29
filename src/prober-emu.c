@@ -263,8 +263,18 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 		pathdb_alias(pe->pathdb, pe->next_path);
 		/* old will be unavailable after pathdb_alias */
 
+                #ifdef DT_3
+                if(pe->next_path_sig == 3 && !pe->ignore_signals) {
+                    pe->dt->prober->signal_cb(
+                              path_dst(pe->next_path),
+                              pe->dt->prober->cb_data);
+
+                }
+                #endif
+
+                #ifdef DT_1
 		if(changes) {
-			if(pe->next_path_sig && !pe->ignore_signals) {
+			if(pe->next_path_sig == 1 && !pe->ignore_signals) {
 				pe->dt->prober->signal_cb(
 						path_dst(pe->next_path),
 						pe->dt->prober->cb_data);
@@ -273,6 +283,22 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
 		}
+                #endif
+
+                #ifdef DT_12
+		if(changes) {
+			if((pe->next_path_sig == 1 || pe->next_path_sig == 2) &&
+                            !pe->ignore_signals) {
+				pe->dt->prober->signal_cb(
+						path_dst(pe->next_path),
+						pe->dt->prober->cb_data);
+			}
+			char *str = path_tostr(pe->next_path);
+			fprintf(pe->changes_fd, "%s\n", str);
+			free(str);
+		}
+                #endif
+
 
 		path_destroy(pe->next_path);
 		pe->next_path = prober_emu_next_path(pe, &(pe->next_path_sig));
