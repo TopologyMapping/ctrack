@@ -263,18 +263,18 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 		pathdb_alias(pe->pathdb, pe->next_path);
 		/* old will be unavailable after pathdb_alias */
 
-                #ifdef DT_3
-                if(pe->next_path_sig == 3 && !pe->ignore_signals) {
+                #ifdef SIG_3
+                if(pe->next_path_sig == SIG_FP_MSR && !pe->ignore_signals) {
                     pe->dt->prober->signal_cb(
                               path_dst(pe->next_path),
                               pe->dt->prober->cb_data);
-
+	            logd(LOG_INFO, "%s:%d opening DT_3\n", __FILE__, __LINE__);
                 }
                 #endif
 
-                #ifdef DT_1
+                #ifdef SIG_1
 		if(changes) {
-			if(pe->next_path_sig == 1 && !pe->ignore_signals) {
+			if(pe->next_path_sig == SIG_ONE_MSR && !pe->ignore_signals) {
 				pe->dt->prober->signal_cb(
 						path_dst(pe->next_path),
 						pe->dt->prober->cb_data);
@@ -282,12 +282,13 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 			char *str = path_tostr(pe->next_path);
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
+	                logd(LOG_INFO, "%s:%d opening DT_1\n", __FILE__, __LINE__);
 		}
                 #endif
 
-                #ifdef DT_12
+                #ifdef SIG_12
 		if(changes) {
-			if((pe->next_path_sig == 1 || pe->next_path_sig == 2) &&
+			if((pe->next_path_sig == SIG_ONE_MSR || pe->next_path_sig == SIG_MUL_MSR) &&
                             !pe->ignore_signals) {
 				pe->dt->prober->signal_cb(
 						path_dst(pe->next_path),
@@ -296,6 +297,7 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 			char *str = path_tostr(pe->next_path);
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
+	                logd(LOG_INFO, "%s:%d opening DT_12\n", __FILE__, __LINE__);
 		}
                 #endif
 
