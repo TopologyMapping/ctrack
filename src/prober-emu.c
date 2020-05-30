@@ -26,10 +26,10 @@
  * signal (not reported), and vice-versa.  */
 #define PATHS_SIGNAL_COLUMN 5
 
-#define SIG_NO_MSR '0'
-#define SIG_ONE_MSR '1'
-#define SIG_MUL_MSR '2'
-#define SIG_FP_MSR '3'
+#define SIG_NO_MSR 0
+#define SIG_ONE_MSR 1
+#define SIG_MUL_MSR 2
+#define SIG_FP_MSR 3
 
 /*****************************************************************************
  * static declarations
@@ -229,11 +229,11 @@ static struct path * prober_emu_next_path(struct prober_emu *pe,/*{{{*/
 	for(int j = 0; j < pe->skip_fields; j++) {
 		if(j == PATHS_SIGNAL_COLUMN && !pe->ignore_signals) {
 			assert(*(start+1) = ' ');
-			assert(*start == SIG_NO_MSR || \
-                            *start == SIG_ONE_MSR || \
-                            *start == SIG_MUL_MSR || \
-                            *start == SIG_FP_MSR);
-			if(signal) *signal = (*start == '1');
+			assert(atoi(start) == SIG_NO_MSR || \
+                            atoi(start) == SIG_ONE_MSR || \
+                            atoi(start) == SIG_MUL_MSR || \
+                            atoi(start) == SIG_FP_MSR);
+			if(signal) *signal = atoi(start);  //(*start == '1');
 		}
 		start = strchr(start, ' ') + 1;
 	}
@@ -268,7 +268,7 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
                     pe->dt->prober->signal_cb(
                               path_dst(pe->next_path),
                               pe->dt->prober->cb_data);
-	            logd(LOG_INFO, "%s:%d opening DT_3\n", __FILE__, __LINE__);
+	            logd(LOG_INFO, "%s:%d using SIG_3\n", __FILE__, __LINE__);
                 }
                 #endif
 
@@ -282,7 +282,7 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 			char *str = path_tostr(pe->next_path);
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
-	                logd(LOG_INFO, "%s:%d opening DT_1\n", __FILE__, __LINE__);
+	                logd(LOG_INFO, "%s:%d using SIG_1\n", __FILE__, __LINE__);
 		}
                 #endif
 
@@ -297,7 +297,7 @@ static int prober_emu_nanosleep(const struct timespec *req,/*{{{*/
 			char *str = path_tostr(pe->next_path);
 			fprintf(pe->changes_fd, "%s\n", str);
 			free(str);
-	                logd(LOG_INFO, "%s:%d opening DT_12\n", __FILE__, __LINE__);
+	                logd(LOG_INFO, "%s:%d using SIG_12\n", __FILE__, __LINE__);
 		}
                 #endif
 
