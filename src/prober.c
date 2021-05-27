@@ -311,7 +311,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 				req->timestr, addr);
 
 		// Using scamper instead of paristr
-		char *fmt = "sudo %s -c \"trace -P ICMP-paris -d 54321\" -O planetlab -i %s > %s";
+		char *fmt = "sudo %s -O warts -I \"trace -P icmp-paris -q 3 -d 12345 %s\" | sc_warts2dtrack > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
