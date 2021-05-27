@@ -3,7 +3,7 @@ ctrack
 
 C implementation of DTRACK
 
-- Important
+**== Important ==**
 
 In this version, you have to use sc\_warts2dtrack
 
