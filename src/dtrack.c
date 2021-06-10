@@ -156,6 +156,8 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 			nanosleep(&ten_seconds, NULL);
 		}
 	}
+	struct timespec twenty_seconds = {20, 0};
+	nanosleep(&twenty_seconds, NULL);
 	dt->budgetfix = 0;
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
