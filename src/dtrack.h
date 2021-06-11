@@ -27,6 +27,7 @@ struct dtrack {
 	int minperiod;
 	int maxperiod;
 	int tools;
+	int initial_rates_updated;
 	uint32_t flags;
 
 	/* state: */
@@ -50,7 +51,7 @@ struct dtrack {
 	struct seq *seq;
 	struct prober *prober;
 	struct rmpcost *rmpcost;
-	
+
 	/* output: */
 	char *newpath_post;
 	struct cyclic *pathfd;

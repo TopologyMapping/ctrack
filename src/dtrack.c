@@ -141,6 +141,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
 
+	dt->initial_rates_updated = 0;
 	{
 		int i;
 		struct timespec ten_seconds = {10, 0};
@@ -150,14 +151,12 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 					dt->dstlist[i], 0, tstr);
 			free(tstr);
 		}
-		while(map_count(dt->dst2path) < (size_t)dt->dstcnt) {
+		while(map_count(dt->dst2path) < (size_t)dt->dstcnt && !dt->initial_rates_updated) {
 			logd(LOG_EXTRA, "%s: init: %d of %d paths traced\n",
 				__func__, map_count(dt->dst2path), dt->dstcnt);
 			nanosleep(&ten_seconds, NULL);
 		}
 	}
-	struct timespec twenty_seconds = {20, 0};
-	nanosleep(&twenty_seconds, NULL);
 	dt->budgetfix = 0;
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
@@ -556,6 +555,7 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 	dt->realloc_tstamp = dt->tstamp;
 	free(dsts);
 	free(rates);
+	dt->initial_rates_updated = 1;
 } /* }}} */
 
 static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
