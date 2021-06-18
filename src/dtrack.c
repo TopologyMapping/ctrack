@@ -151,11 +151,15 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 					dt->dstlist[i], 0, tstr);
 			free(tstr);
 		}
-		while(map_count(dt->dst2path) < (size_t)dt->dstcnt && !dt->initial_rates_updated) {
+		pthread_mutex_lock(&dt->mutex);
+		while(!dt->initial_rates_updated) {
 			logd(LOG_EXTRA, "%s: init: %d of %d paths traced\n",
 				__func__, map_count(dt->dst2path), dt->dstcnt);
+			pthread_mutex_unlock(&dt->mutex);
 			nanosleep(&ten_seconds, NULL);
+			pthread_mutex_lock(&dt->mutex);
 		}
+		pthread_mutex_unlock(&dt->mutex);
 	}
 	dt->budgetfix = 0;
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
