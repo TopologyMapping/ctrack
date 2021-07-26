@@ -315,9 +315,15 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 		uint8_t flowid, uint32_t ip, uint32_t *curr_ip)
 {
 	
-	*curr_ip = ip;
 
 	struct pathhop *hop = ttl < p->length ? p->hops[ttl] : NULL;
+
+	/* We are getting just one IP from interface*/
+	*curr_ip = ip;
+	if(hop != NULL){
+		struct iface *iface = hop->ifaces[0];
+		*curr_ip = iface->ip;
+	}
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ip, addr, INET_ADDRSTRLEN)) goto out;
@@ -348,9 +354,6 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 		}
 	}
 
-	/* We are getting just one IP from interface*/
-	struct iface *iface = hop->ifaces[0];
-	*curr_ip = iface->ip;
 	return 1;
 
 	out:

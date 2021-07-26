@@ -28,6 +28,7 @@ struct dtrack {
 	int maxperiod;
 	int tools;
 	int overlap_remap;
+	int initial_rates_updated;
 	uint32_t flags;
 
 	/* state: */

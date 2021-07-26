@@ -63,7 +63,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->paristr_path = strdup(opts->paristr_path);
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
-		prober->remaprt_icmpid = opts->icmpid + 1;
+		prober->remaprt_icmpid = opts->icmpid + icmpinc + 1;
 	}
 	prober->iface = strdup(opts->iface);
 
