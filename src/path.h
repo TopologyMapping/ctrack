@@ -15,7 +15,7 @@ struct path;
 struct pathhop;
 struct iface;
 struct pathdb;
-struct path_changes;
+struct path_lczs;
 
 struct path * path_create_copy(const struct path *path);
 struct path * path_create_str(const char *buf);
@@ -28,23 +28,29 @@ void path_destroy_void(void *path);
 char * path_tostr(const struct path *p);
 char * path_tohopstr(const struct path *p);
 /* computes the number of disjoint changes in a path. */
-struct path_changes* path_diff(struct path *p1, struct path *p2, uint32_t diff_flags);
+struct path_lczs* path_diff(struct path *p1, struct path *p2, uint32_t diff_flags);
 /* checks whether [p] agrees with [ip] at [ttl] with [flowid]. returns 1 if
  * there is a change and 0 otherwise. */
 int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t ip, uint32_t *curr_ip);
+
+/* Id manipulation */
+void path_set_id(struct path *p, uint64_t new_id);
+uint64_t path_get_id(const struct path *p);
+void path_set_fromid(struct path *p, uint64_t new_id);
+uint64_t path_get_fromid(const struct path *p);
 
 /* detect if path p has any ip from hop. returns the ttl of path p when a
  * overlap is found or UINT8_MAX if not. */							  
 uint8_t path_detect_overlap(struct path *p, struct pathhop *hop);		
 
 /* path_changes handles. */						
-void path_pc_destroy(struct path_changes *pc);	 
-int* path_pc_changes_old(struct path_changes *pc); 
-int path_pc_num_changes_old(struct path_changes *pc);  
-int* path_pc_changes_new(struct path_changes *pc); 
-int path_pc_num_changes_new(struct path_changes *pc);  
-int path_pc_gross_changes(struct path_changes *pc);
+void path_lczs_destroy(struct path_lczs *);	 
+int* path_lcz_hops_old(struct path_lczs *,int); 
+int path_lcz_len_old(struct path_lczs *,int);  
+int* path_lcz_hops_new(struct path_lczs *,int); 
+int path_lcz_len_new(struct path_lczs *,int);  
+int path_num_lczs(struct path_lczs *);
 
 uint32_t path_dst(const struct path *p);
 const uint32_t * path_dstptr(const struct path *p);

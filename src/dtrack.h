@@ -54,7 +54,7 @@ struct dtrack {
 	struct prober *prober;
 	struct prober *remap_prober;
 	struct rmpcost *rmpcost;
-	int64_t transaction_id;
+	uint64_t transaction_id;
 
 	/* output: */
 	char *newpath_post;
@@ -71,7 +71,7 @@ struct dtrack {
 	struct pavl_map *epoch_set;
 	short int epoch_lock;
 	short int epoch_pending_stack;
-	int curr_remap_transaction_id;
+	uint64_t curr_remap_transaction_id;
 
 	/* threading: */
 	pthread_t thread;

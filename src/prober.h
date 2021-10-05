@@ -16,8 +16,8 @@ struct probereq {
 	char *timestr;
 	char *hopstr; /* remaproute specific */
 	void *data; /* user data (never touched) */
-	int64_t transaction_id;
-	int64_t from_transaction_id; /* > 0 if it came from a overlap. */
+	uint64_t transaction_id;
+	uint64_t from_transaction_id; /* > 0 if it came from a overlap. */
 };
 
 enum remapper {
@@ -57,8 +57,8 @@ void prober_remap(struct prober *p, const struct probereq *req);
 
 /* this function duplicates timestr */
 struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
-	const char *timestr, const char *hopstr, int64_t transaction_id, 
-	int64_t from_transaction_id);
+	const char *timestr, const char *hopstr, uint64_t transaction_id, 
+	uint64_t from_transaction_id);
 
 void prober_request_destroy(struct probereq *req);
 void prober_request_destroy_map(void *key, void *value, void *dummy);

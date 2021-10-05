@@ -38,6 +38,8 @@ struct tracedata {
 	char *outfile;
 	uint32_t dst;
 	uint8_t ttl;
+	uint64_t from_transaction_id;
+	uint64_t transaction_id;
 };
 
 static void prober_probe_reply(struct confirm_query *q);
@@ -166,8 +168,8 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		sprintf(buf, "0.0.0.0 %s 0 %s|%s|%s", addr, star, star, star);
 	}
 
-	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,
-			data->prober->cb_data);
+	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,\
+		data->prober->cb_data);
 
 	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
@@ -224,7 +226,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
  ****************************************************************************/
 struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 		uint8_t ttl, const char *timestr, const char *hopstr,
-		int64_t transaction_id, int64_t from_transaction_id)
+		uint64_t transaction_id, uint64_t from_transaction_id)
 {
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);

@@ -51,7 +51,7 @@ struct event {
 
 int event_get_ipath_group(struct event*, struct intersecting_path*);
 void event_add_ipath(struct event*, struct intersecting_path*);
-struct event* event_create(struct path_changes*, uint32_t dst);
+struct event* event_create(struct path_lczs*, uint32_t dst);
 struct intersecting_path* event_get_ipath(struct event*, struct path*, struct path*);
 struct event* event_process(struct path*, struct path*, uint32_t, void *);
 void event_destroy(void*);

@@ -147,18 +147,18 @@ char* group_str(void *data){ /* {{{ */
 } /* }}} */
 
 /* ----------------  Event functions ----------------- */
-struct event* event_create(struct path_changes *pc, uint32_t dst){ /* {{{ */
+struct event* event_create(struct path_lczs *pc, uint32_t dst){ /* {{{ */
 
   struct event* event = malloc(sizeof(struct event));
   event->groups = (struct group**)malloc(10*sizeof(struct group*));
 
   event->num_groups = 0;
-  event->lcz_size = path_pc_num_changes_old(pc);
+  event->lcz_size = path_lcz_len_old(pc);
 
   event->ipaths = map_create(intersecting_path_cmp, NULL, NULL);
 
   event->lcz = malloc(event->lcz_size * sizeof(int));
-  int *hops_change = path_pc_changes_old(pc);
+  int *hops_change = path_lcz_hops_old(pc);
 
   int skip_branch = 1;
   int j = 0;
@@ -300,7 +300,7 @@ struct event* event_process(struct path *oldpath, struct path *newpath, /* {{{ *
   uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
       PATH_DIFF_FLAG_FILL_MISSING;
 
-  struct path_changes *pc = path_diff(oldpath, newpath, flags);
+  struct path_lczs *pc = path_diff(oldpath, newpath, flags);
   struct event* event = event_create(pc, dst);
 
   // For each dst in topology
@@ -314,7 +314,7 @@ struct event* event_process(struct path *oldpath, struct path *newpath, /* {{{ *
 
     if(ipath->intersection_size > 0) event_add_ipath(event, ipath);
   }
-  path_pc_destroy(pc);
+  path_lczs_destroy(pc);
 
   return event;
 

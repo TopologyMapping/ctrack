@@ -78,21 +78,22 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->remap_tools = PROBER_REMAP_REMAPRT;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
+	opts->skip_tracking = 0;
 	opts->paristr_path = NULL;
 	opts->remaprt_path = NULL;
 	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
 	opts->lockfile_fd = -1;
-	opts->num_path_aliases = 10;
+	opts->icmpid = 10;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
-	opts->start_transaction_id = 1;
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
+	opts->num_path_aliases = 10;
 	opts->homogeneous_rates = 0;
-	opts->skip_tracking = 0;
 	opts->overlap_remap = 0;
+	opts->start_transaction_id = 1;
 
 	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
