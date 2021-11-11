@@ -14,7 +14,7 @@
 #define DTRACK_FLAG_DONE 2
 #define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
-#define DTRACK_PARISTR_INSTANCES 50
+#define DTRACK_SCAMPER_INSTANCES 10
 
 struct dtrack {
 	/* configuration: */
@@ -29,6 +29,7 @@ struct dtrack {
 	int tools;
 	int overlap_remap;
 	int initial_rates_updated;
+	int from_ttl;
 	uint32_t flags;
 
 	/* state: */

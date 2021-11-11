@@ -117,6 +117,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->budgetfull = opts->probing_budget;
 	dt->budgetctrl = opts->budget_control;
 	dt->budgetfix = 0;
+	dt->from_ttl = opts->from_ttl;
 	dt->minperiod = opts->min_probe_period;
 	dt->maxperiod = opts->max_probe_period;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
@@ -233,7 +234,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
 			char *tstr = dtrack_ident_str();
-			dtrack_retrace_enqueue(dt, PROBER_REMAP_PARISTR,
+			dtrack_retrace_enqueue(dt, PROBER_REMAP_SCAMPER,
 				dt->dstlist[i], 0, tstr, dt->transaction_id, 0, 0);
 			dtrack_update_transaction_id(dt);
 			free(tstr);
@@ -386,6 +387,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		struct ifinfo *info;
 		struct iface *iff;
 		info = map_find(dt->iface2info, ciff, (const void **)&iff);
+		if(iface_ttl(iff)+1 < dt->from_ttl)	continue;
 		if(iffmin == NULL || timespec_cmp(info->tstamp,
 						iiffmin->tstamp) < 0) {
 			iffmin = iff;
@@ -393,6 +395,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		}
 	}
 
+	if(!iffmin) goto out_tooshort;
 	int flowid = iface_random_flowid(iffmin);
 	if(iface_ttl(iffmin)+1 >= MAX_PATH_LENGTH) goto out_toolong;
 	dt->pending_probes++;
@@ -405,6 +408,9 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 
 	out_toolong:
 	logd(LOG_EXTRA, "%s: path too long\n", __func__);
+	return;
+	out_tooshort:
+	logd(LOG_EXTRA, "%s: path too short\n", __func__);
 	return;
 } /* }}} */
 
@@ -516,22 +522,22 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		path_fix_src(newpath, oldpath);
 		dtrack_store_path(dt, newpath, req->timestr, "remaprt");
 	} else {
-		dtrack_store_path(dt, newpath, req->timestr, "paristr");
+		dtrack_store_path(dt, newpath, req->timestr, "scamper");
 	}
 	req->pending &= ~tool;
 
-	if((req->request & PROBER_REMAP_PARISTR) &&
-			(tool != PROBER_REMAP_PARISTR)) goto out;
-	/* ignoring remaprt; wait for paristr */
+	if((req->request & PROBER_REMAP_SCAMPER) &&
+			(tool != PROBER_REMAP_SCAMPER)) goto out;
+	/* ignoring remaprt; wait for scamper */
 	/* XXX we do not account the remapping cost of remaprt if
-	 * paristr is being run as well. */
+	 * scamper is being run as well. */
 
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	   inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
 
-	assert(oldpath || tool == PROBER_REMAP_PARISTR); /* first run */
+	assert(oldpath || tool == PROBER_REMAP_SCAMPER); /* first run */
 
 	if((dt->overlap_remap) && (oldpath) && !(dt->epoch_pending_stack)){
 		dt->curr_remap_transaction_id = path_get_id(newpath);
@@ -629,7 +635,7 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
 	return;
 } /* }}} */
 
-static char* dtrack_process_lcz(struct path *oldpath, struct path *newpath, 
+static char* dtrack_process_lcz(struct path *oldpath, struct path *newpath,
 			uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt){
 
 	int *hops_old = path_lcz_hops_old(pl, lcz_id);
@@ -640,7 +646,7 @@ static char* dtrack_process_lcz(struct path *oldpath, struct path *newpath,
 	char *outstr = (char*)malloc(max_chars*sizeof(char));
 	char *outstrcnt = outstr;
 
-	outstrcnt += sprintf(outstrcnt, "%"PRIu64",%"PRIu64",%d ", 
+	outstrcnt += sprintf(outstrcnt, "%"PRIu64",%"PRIu64",%d ",
 			path_get_id(oldpath), path_get_id(newpath), lcz_id);
 	for(int j = 0; j < len_old; j++)
 		outstrcnt += sprintf(outstrcnt, "%d,", hops_old[j]);
@@ -694,25 +700,29 @@ static char* dtrack_process_lcz(struct path *oldpath, struct path *newpath,
 			if(pathhop_star(hop)) continue;
 
 			/* Verify overlap */
-			uint8_t ttl_overlap = path_detect_overlap(p, hop);
+			uint32_t ip = path_detect_overlap(p, hop);
 
-			/* If UINT8_MAX is found, no overlap occured*/
-			if(ttl_overlap == UINT8_MAX) continue;
+			/* If UINT32_MAX is found, no overlap occured*/
+			if(ip == UINT32_MAX) continue;
+
+			// We use the same flowid as before
+			int flowid = iface_random_flowid(iface_ip(p, ip));
+			int ttl_overlap = iface_ttl(iface_ip(p, ip));
 
 			// Send a probe
 			logd(LOG_INFO, "%s: locking remap_mutex\n", __func__);
 			pthread_mutex_lock(&dt->remap_mutex);
 
 			char *timestr = dtrack_ident_str();
-			prober_probe(dt->remap_prober, random_dst, ttl_overlap+1, 0, timestr);
+			prober_probe(dt->remap_prober, random_dst, ttl_overlap+1, flowid, timestr);
 			free(timestr);
 			dt->remap_pending_probes++;
 
 			logd(LOG_INFO,"%s: epoch: probe sent to dst=%s ttl=%d\n",
 					__func__, random_dst_str, ttl_overlap);
 
-			outstrcnt += sprintf(outstrcnt, "%"PRIu64",%s,%d,%d|", path_get_id(p),\
-					random_dst_str, ttl_changed, ttl_overlap);
+			outstrcnt += sprintf(outstrcnt, "%"PRIu64",%s,%d,%d,%d|", path_get_id(p),\
+					random_dst_str, ttl_changed, ttl_overlap, flowid);
 
 			logd(LOG_INFO, "%s: unlocking remap_mutex\n", __func__);
 			pthread_mutex_unlock(&dt->remap_mutex);
@@ -765,6 +775,7 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
 
 	int status = DTRACK_PROBE_REMAP_STATUS_MATCH;
 	uint32_t curr_ip;
+
 
 	if(path_check_change(p, ttl, flowid, answer_ip, &curr_ip)){
 
@@ -863,11 +874,11 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
 
 	struct path *p = map_find(dt->dst2path, &(dst), NULL);
-	assert(p || tools == PROBER_REMAP_PARISTR);
+	assert(p || tools == PROBER_REMAP_SCAMPER);
 
 	struct probereq *req;
-	if(tools == PROBER_REMAP_PARISTR || path_length(p) <= 4) {
-		req = prober_request_create(PROBER_REMAP_PARISTR,
+	if(tools == PROBER_REMAP_SCAMPER || path_length(p) <= 4) {
+		req = prober_request_create(PROBER_REMAP_SCAMPER,
 			dst, ttl+1 /*ignored*/, timestr, NULL,
 			transaction_id, from_transaction_id);
 
@@ -894,7 +905,7 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
-	if(map_count(dt->retrace_curr) >= DTRACK_PARISTR_INSTANCES) return;
+	if(map_count(dt->retrace_curr) >= DTRACK_SCAMPER_INSTANCES) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
 	dtrack_budget_remap_start(dt, req);

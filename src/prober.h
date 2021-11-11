@@ -22,7 +22,7 @@ struct probereq {
 
 enum remapper {
 	PROBER_REMAP_REMAPRT = 1,
-	PROBER_REMAP_PARISTR = 2
+	PROBER_REMAP_SCAMPER = 2
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
@@ -51,7 +51,7 @@ void prober_destroy(struct prober *p);
  * timeout), the [probe_cb] callback is called. */
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid, char *triggertime);
 
-/* this runs paristr or remaprt towards [req->dst]. when they finish the
+/* this runs scamper or remaprt towards [req->dst]. when they finish the
  * [p->trace_cb] callback will be called. */
 void prober_remap(struct prober *p, const struct probereq *req);
 

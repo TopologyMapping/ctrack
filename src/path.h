@@ -40,9 +40,9 @@ uint64_t path_get_id(const struct path *p);
 void path_set_fromid(struct path *p, uint64_t new_id);
 uint64_t path_get_fromid(const struct path *p);
 
-/* detect if path p has any ip from hop. returns the ttl of path p when a
- * overlap is found or UINT8_MAX if not. */							  
-uint8_t path_detect_overlap(struct path *p, struct pathhop *hop);		
+/* detect if path p has any ip from hop. returns the ip when a
+ * overlap is found or UINT32_MAX if not. */							  
+uint32_t path_detect_overlap(struct path *p, struct pathhop *hop);		
 
 /* path_changes handles. */						
 void path_lczs_destroy(struct path_lczs *);	 
@@ -76,6 +76,7 @@ struct pathhop* path_get_pathhop(struct path *path,uint8_t ttl);
 
 int iface_ttl(const struct iface *iface);
 int iface_random_flowid(const struct iface *iface);
+struct iface* iface_ip(struct path *p, uint32_t ip);
 
 /* this is a per-destination database of paths. it is used to associate a
  * unique identifier with a path. */

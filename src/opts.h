@@ -31,7 +31,7 @@ struct opts {
 	/* do not track, just measure paths once then exit (-t) */
 	int skip_tracking;
 	/* path to paris-traceroute executable (-p) */
-	char *paristr_path;
+	char *scamper_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
 	/* path to the lock file (-f) */
@@ -65,6 +65,10 @@ struct opts {
 	 * recently changed. */
 	int overlap_remap;
    
+	/* Sends probe starting from a particular ttl */
+	int from_ttl;
+
+
 	 /* Verifies if there is a start transaction*/
 	uint64_t start_transaction_id;
 };

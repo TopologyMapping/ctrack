@@ -7,6 +7,7 @@
  * have timed out, a callback function will be called informing the results. */
 
 #include <inttypes.h>
+#include "timespec.h"
 
 struct confirm_query {
 	/* query fields. must be filled by the caller: */
@@ -34,7 +35,7 @@ struct confirm;
 typedef void confirm_query_cb(struct confirm_query *query);
 
 /* will open a libnet sender on the given device and wait for queries. */
-struct confirm * confirm_create(const char *device, uint16_t icmpid);
+struct confirm * confirm_create(const char *device, uint16_t icmpid, int tool);
 void confirm_destroy(struct confirm *confirm);
 
 void confirm_query(struct confirm *confirm, struct confirm_query *query);

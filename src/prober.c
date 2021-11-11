@@ -13,7 +13,7 @@
 #include "confirm.h"
 #include "prober.h"
 
-#define PROBER_MAX_PARISTR_TRIES 3
+#define PROBER_MAX_SCAMPER_TRIES 3
 #define PATH_STR_BUF 65535
 
 /*****************************************************************************
@@ -24,7 +24,7 @@ struct prober {
 	prober_trace_cb trace_cb;
 	void *cb_data;
 	struct confirm *confirm;
-	char *paristr_path;
+	char *scamper_path;
 	char *remaprt_path;
 	uint16_t remaprt_icmpid;
 	char *iface;
@@ -61,15 +61,15 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc);
-	prober->paristr_path = strdup(opts->paristr_path);
+	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc, opts->remap_tools);
+	prober->scamper_path = strdup(opts->scamper_path);
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
 		prober->remaprt_icmpid = opts->icmpid + icmpinc + 1;
 	}
 	prober->iface = strdup(opts->iface);
 
-	if(!prober->paristr_path) logea(__FILE__, __LINE__, NULL);
+	if(!prober->scamper_path) logea(__FILE__, __LINE__, NULL);
 	prober->refcnt = 0;
 	return prober;
 } /* }}} */
@@ -80,7 +80,7 @@ void prober_destroy(struct prober *p) { /* {{{ */
 		return;
 	}
 	confirm_destroy(p->confirm);
-	free(p->paristr_path);
+	free(p->scamper_path);
 	free(p->remaprt_path);
 	free(p->iface);
 	free(p);
@@ -109,8 +109,8 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 		p->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
-	if(PROBER_REMAP_PARISTR & req->request) {
-		data = prober_tracedata_create(p, PROBER_REMAP_PARISTR, req);
+	if(PROBER_REMAP_SCAMPER & req->request) {
+		data = prober_tracedata_create(p, PROBER_REMAP_SCAMPER, req);
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
@@ -145,7 +145,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	logd(LOG_INFO, "%s starting remap\n", __func__);
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
-	for(int i = 0; i < PROBER_MAX_PARISTR_TRIES; i++) {
+	for(int i = 0; i < PROBER_MAX_SCAMPER_TRIES; i++) {
 		int status = system(data->cmdline);
 		if((status == -1) || (!WIFEXITED(status)) ||
 				(WEXITSTATUS(status) != EXIT_SUCCESS)) {
@@ -308,16 +308,16 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
 	}
-	case PROBER_REMAP_PARISTR: {
-		snprintf(data->outfile, CMDLINE_LEN, filefmt, "paristr",
+	case PROBER_REMAP_SCAMPER: {
+		snprintf(data->outfile, CMDLINE_LEN, filefmt, "scamper",
 				req->timestr, addr);
 
-		// Using scamper instead of paristr
-		char *fmt = "sudo %s -O warts -I \"trace -P icmp-paris -q 3 -d 12345 %s\" | sc_warts2dtrack > %s";
+		// Using scamper instead of scamper
+		char *fmt = "sudo %s -O json -I \"tracelb -P icmp-echo %s\" | sc_wartslb2dtrack > %s";
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
-				prober->paristr_path, addr, data->outfile);
+				prober->scamper_path, addr, data->outfile);
 
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;

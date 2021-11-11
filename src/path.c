@@ -285,7 +285,7 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, /* {{{ */
 	pl->num_lczs = 0;
 
 	int i1, i2;
-	/* we allow p1->src to be zero in case paristr crashed: */
+	/* we allow p1->src to be zero in case scamper crashed: */
 	assert(p1->src == 0 || p2->src == 0 || p1->src == p2->src);
 	assert(p1->dst == p2->dst);
 
@@ -365,14 +365,14 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 	return -1;
 } /* }}} */
 
-uint8_t path_detect_overlap(struct path *p, struct pathhop *hop) { /* {{{ */
+uint32_t path_detect_overlap(struct path *p, struct pathhop *hop) { /* {{{ */
 	
 	for(int j = 0; j < hop->nifaces; j++) {
 		struct iface *iface = hop->ifaces[j];
 		uint8_t ttl = path_get_ttl(p, iface->ip);
-		if (!(ttl == UINT8_MAX)) return ttl;
+		if (!(ttl == UINT8_MAX)) return iface->ip;
 	}
-	return UINT8_MAX;
+	return UINT32_MAX;
 } /* }}} */
 
 void path_set_id(struct path *p, uint64_t new_id){
@@ -390,6 +390,7 @@ void path_set_fromid(struct path *p, uint64_t new_id){
 uint64_t path_get_fromid(const struct path *p){
 	return p->from_transaction_id;
 }
+
 
 uint32_t path_dst(const struct path *p) { return p->dst; }
 const uint32_t * path_dstptr(const struct path *p) { return &p->dst; }
@@ -411,6 +412,7 @@ int path_lcz_len_old(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id]
 int* path_lcz_hops_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].hops_new;}
 int path_lcz_len_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_new;}
 int path_num_lczs(struct path_lczs *pl) { return pl->num_lczs;}
+
 
 /*****************************************************************************
  * static implementations
@@ -975,6 +977,7 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 } /* }}} */
 
 int iface_ttl(const struct iface *iface) { return iface->ttl; }
+struct iface* iface_ip(struct path *p, uint32_t ip){ return pavl_find(p->ifaces,&ip); }
 
 int iface_random_flowid(const struct iface *iface) { /* {{{ */
 	int i = drand48() * iface->nflowids;
