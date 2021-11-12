@@ -391,7 +391,6 @@ uint64_t path_get_fromid(const struct path *p){
 	return p->from_transaction_id;
 }
 
-
 uint32_t path_dst(const struct path *p) { return p->dst; }
 const uint32_t * path_dstptr(const struct path *p) { return &p->dst; }
 struct timespec path_tstamp(const struct path *p) { return p->tstamp; }

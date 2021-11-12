@@ -157,9 +157,9 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 
 	dt->alloc = alloc_create(opts, dt->tstamp);
 	if(!dt->alloc) goto out_pathdb;
-	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt, 1);
+	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt, 1, opts->from_ttl);
 	if(!dt->prober) goto out_alloc;
-	dt->remap_prober = prober_create(opts, dtrack_probe_remap_cb, NULL /*not needed*/, dt, 10);
+	dt->remap_prober = prober_create(opts, dtrack_probe_remap_cb, NULL /*not needed*/, dt, 10, opts->from_ttl);
 	if(!dt->remap_prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;

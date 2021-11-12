@@ -65,7 +65,7 @@ printf("\t-Z\t\tDTrack sends probes from TTL [default=1]\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	unsigned char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:G:F:Z";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:G:FZ:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
