@@ -66,7 +66,7 @@ struct opts {
 	int overlap_remap;
    
 	/* Sends probe starting from a particular ttl */
-	int from_ttl;
+	int first_ttl;
 
 
 	 /* Verifies if there is a start transaction*/

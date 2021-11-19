@@ -43,7 +43,7 @@ typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
  * paris-traceroute finishes running a trace request, respectively. */
 struct prober * prober_create(const struct opts *opts,
 		prober_probe_cb probe_cb, prober_trace_cb trace_cb,
-		void *user_data,  uint16_t icmpinc, int from_ttl);
+		void *user_data,  uint16_t icmpinc, int first_ttl);
 void prober_destroy(struct prober *p);
 
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a

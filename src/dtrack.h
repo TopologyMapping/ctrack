@@ -29,7 +29,7 @@ struct dtrack {
 	int tools;
 	int overlap_remap;
 	int initial_rates_updated;
-	int from_ttl;
+	int first_ttl;
 	uint32_t flags;
 
 	/* state: */

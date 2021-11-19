@@ -95,13 +95,13 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->homogeneous_rates = 0;
 	opts->overlap_remap = 0;
 	opts->start_transaction_id = 1;
-	opts->from_ttl = 1;
+	opts->first_ttl = 1;
 
 	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
 		switch(opt) {
 		case 'Z':
-			opts->from_ttl = atoi(optarg);
+			opts->first_ttl = atoi(optarg);
 			break;
 		case 'F':
 			opts->overlap_remap = 1;
