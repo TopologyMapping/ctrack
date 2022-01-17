@@ -32,7 +32,7 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, uint32_t diff_flag
 /* checks whether [p] agrees with [ip] at [ttl] with [flowid]. returns 1 if
  * there is a change and 0 otherwise. */
 int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
-		uint32_t ip, uint32_t *curr_ip);
+		uint32_t ip);
 
 /* Id manipulation */
 void path_set_id(struct path *p, uint64_t new_id);
@@ -77,6 +77,7 @@ struct pathhop* path_get_pathhop(struct path *path,uint8_t ttl);
 int iface_ttl(const struct iface *iface);
 int iface_random_flowid(const struct iface *iface);
 struct iface* iface_ip(struct path *p, uint32_t ip);
+void iface_update_tstamp(struct iface *iface, struct timespec tstamp);
 
 /* this is a per-destination database of paths. it is used to associate a
  * unique identifier with a path. */
@@ -89,5 +90,10 @@ void pathdb_alias(struct pathdb *db, struct path *p);
 int pathdb_naliases(struct pathdb *db, uint32_t dst);
 int path_length(const struct path *path);
 int pathhop_star(const struct pathhop *h);
+
+/* return the iface with the lowest time stamp. */
+struct iface* pathhop_iffmin(struct pathhop *);
+/* iterator for struct path*/
+int path_nexthop(struct path *);
 
 #endif

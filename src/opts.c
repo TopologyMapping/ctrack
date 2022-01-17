@@ -43,7 +43,7 @@ printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
 printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 scamper, 2 both).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
-printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
+printf("\t-p PATH\t\tpath to Scamper executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
@@ -58,17 +58,20 @@ printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
 printf("\t-F\t\tForces DTrack remap all destinations that contains\n");
 printf("\t\t\ta hop that changed recently.\n");
-printf("\t-I\t\tStart transaction id.\n");
-printf("\t-Z\t\tDTrack sends probes from TTL [default=1]\n");
+printf("\t-I ID\t\tStart transaction id [default=1].\n");
+printf("\t-Z TTL\t\tDTrack sends probes from TTL [default=1]\n");
+printf("\t-U ALGORITHM\t\tprobing algorithm(0 per-link [def], 1 per-hop).\n");
+printf("\t-K Port\t\tPort to send commands to scamper (0 [def]: uses -p to trigger measurements).\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	unsigned char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:G:FZ:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:G:FZ:U:K:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
+	opts->priorize_intersecting_paths = 0;
 	opts->dstlist = NULL;
 	opts->dstcnt = 0;
 	opts->iface = NULL;
@@ -96,6 +99,8 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->overlap_remap = 0;
 	opts->start_transaction_id = 1;
 	opts->first_ttl = 1;
+	opts->probing_algorithm = 0;
+	opts->scamper_port = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
@@ -213,6 +218,12 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->start_transaction_id = atoi(optarg);
 			if(opts->start_transaction_id <= 0) 
 				opts->start_transaction_id = 1;
+			break;
+		case 'U':
+			opts->probing_algorithm = atoi(optarg);
+			break;
+		case 'K':
+			opts->scamper_port = atoi(optarg);
 			break;
 		default:
 			goto out_eval;

@@ -15,6 +15,7 @@
 
 #define PROBER_MAX_SCAMPER_TRIES 3
 #define PATH_STR_BUF 65535
+#define SCAMPER_MAX_RATE 2000
 
 /*****************************************************************************
  * static declarations
@@ -30,6 +31,8 @@ struct prober {
 	char *iface;
 	int refcnt;
 	int first_ttl;
+	int probing_rate;
+	int scamper_port;
 };
 
 struct tracedata {
@@ -56,14 +59,16 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data, 
-		uint16_t icmpinc, int first_ttl) {
+		prober_probe_cb p, prober_trace_cb t, void *cb_data,
+		uint16_t icmpinc) {
 	struct prober *prober = malloc(sizeof(struct prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->first_ttl = first_ttl;
+	prober->first_ttl = opts->first_ttl;
+	prober->scamper_port = opts->scamper_port;
+	prober->probing_rate = opts->budget_control ? SCAMPER_MAX_RATE : opts->probing_budget;
 	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc, opts->remap_tools);
 	prober->scamper_path = strdup(opts->scamper_path);
 	if(opts->remaprt_path != NULL){
@@ -316,12 +321,24 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 				req->timestr, addr);
 
 		// Using scamper instead of scamper
-		char *fmt = "sudo %s -O json -I \"tracelb -P icmp-echo -f %d %s\" | sc_wartslb2dtrack > %s";
-		
+		char *fmt;
+		if(prober->scamper_port == 0)
+			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d | sc_warts2json | sc_wartslb2dtrack > %s";
+		else
+			fmt = "sudo %s -p %d -O json -c \"tracelb -P icmp-echo -f %d\" -i %s | sc_wartslb2dtrack > %s";
+
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
-		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
-				prober->scamper_path, prober->first_ttl, addr, data->outfile);
+
+		if(prober->scamper_port == 0)
+			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
+				prober->first_ttl, addr, prober->scamper_port,
+				data->outfile);
+		else
+			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
+				prober->scamper_path, prober->probing_rate,
+				prober->first_ttl, addr, data->outfile);
+
 
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;

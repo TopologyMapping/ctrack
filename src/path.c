@@ -27,6 +27,7 @@ struct path {
 	int alias;
 	uint64_t transaction_id;
 	uint64_t from_transaction_id;
+	int next_probe_hop; /* used only in per-hop probing*/
 };
 
 struct pathhop {
@@ -158,6 +159,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 	p->alias = -1;
 	p->transaction_id = 0;
 	p->from_transaction_id = 0;
+	p->next_probe_hop = 0; /* array starts from 0 */
 	p->ifaces = pavl_create(iface_cmp_ip_data, NULL, NULL);
 	if(!p->ifaces) logea(__FILE__, __LINE__, "pavl_create failed");
 
@@ -317,17 +319,9 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, /* {{{ */
 } /* }}} */
 
 int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
-		uint8_t flowid, uint32_t ip, uint32_t *curr_ip)
+		uint8_t flowid, uint32_t ip)
 {
-	
 	struct pathhop *hop = ttl < p->length ? p->hops[ttl] : NULL;
-
-	/* We are getting just one IP from interface*/
-	*curr_ip = ip;
-	if(hop != NULL){
-		struct iface *iface = hop->ifaces[0];
-		*curr_ip = iface->ip;
-	}
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ip, addr, INET_ADDRSTRLEN)) goto out;
@@ -412,7 +406,13 @@ int* path_lcz_hops_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_i
 int path_lcz_len_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_new;}
 int path_num_lczs(struct path_lczs *pl) { return pl->num_lczs;}
 
-
+int path_nexthop(struct path *path){
+	/* if a problem occurs and a path was not measured, just send a probe to the first hop */
+	if(path->length == 0) return 0;
+	int curr_hop = path->next_probe_hop;
+	path->next_probe_hop = (path->next_probe_hop+1) % path->length;
+	return curr_hop;
+}
 /*****************************************************************************
  * static implementations
  ****************************************************************************/
@@ -808,6 +808,19 @@ static void pathhop_dst_first(struct pathhop *h, uint32_t dst) /* {{{ */
 			iface_cmp_ip_qsort);
 } /* }}} */
 
+struct iface* pathhop_iffmin(struct pathhop *h) /* {{{ */
+{
+	struct iface *iffmin = NULL;
+	for(int i = 0; i < h->nifaces; i++) {
+		struct iface *iff = h->ifaces[i];
+		if(iffmin == NULL || timespec_cmp(iff->tstamp,
+							iffmin->tstamp) < 0) {
+			iffmin = iff;
+		}
+	}
+	return iffmin;
+} /* }}} */
+
 /*****************************************************************************
  * iface implementations
  ****************************************************************************/
@@ -982,6 +995,11 @@ int iface_random_flowid(const struct iface *iface) { /* {{{ */
 	int i = drand48() * iface->nflowids;
 	return iface->flowids[i];
 } /* }}} */
+
+void iface_update_tstamp(struct iface *iface, struct timespec tstamp) 
+{ 
+	iface->tstamp = tstamp;
+}
 
 /*****************************************************************************
  * pathdb implementations

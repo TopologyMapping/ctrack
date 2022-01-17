@@ -58,18 +58,33 @@ struct opts {
 	 * this gets pretty hefty as the number of destination
 	 * increases. */
 	int num_path_aliases;
+	/* Define the strategy to probe paths (-U)
+	- 0 (per-link): decides where to send a probe based on hop sharing across all destinations. 
+	                In other words, if a hop to a destination is probed and the hop is shared 
+					over multiple destinations, dtrack updates the hop as probed for all 
+					destinations. Usually probe hops near to the end of a path.
+	- 1 (per-hop):  decides where to send a probe based only on information about a specific path. 
+				    In other words, probing a hop on a path does not update the same hop on other
+					paths as probed. Usually probe hops equally.
+	*/
+	int probing_algorithm;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
 
 	/* Forces DTrack remap all destinations that contains a hop
-	 * recently changed. */
+	 * recently changed. (-F) */
 	int overlap_remap;
    
-	/* Sends probe starting from a particular ttl */
+	/* Sends probe starting from a particular ttl (-Z) */
 	int first_ttl;
 
+	/* Port used to send commands to scamper daemon (-K) */
+	int scamper_port;
 
-	 /* Verifies if there is a start transaction*/
+	/* DTrack enqueues intersecting paths in the begining of the queue (TODO: parameter) */
+	int priorize_intersecting_paths;
+
+	 /* Verifies if there is a start transaction (-I) */
 	uint64_t start_transaction_id;
 };
 
