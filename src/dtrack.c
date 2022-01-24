@@ -548,7 +548,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	assert(oldpath || tool == PROBER_REMAP_SCAMPER); /* first run */
 
-	if((dt->overlap_remap) && (oldpath) && !(dt->epoch_pending_stack)){
+	if((dt->overlap_remap) && (oldpath) && !(dt->epoch_pending_stack) \
+			&& !(dt->remap_pending_probes)){
 		dt->curr_remap_transaction_id = path_get_id(newpath);
 		logd(LOG_INFO, "%s: epoch detected: dst=%s\n", __func__, dst_str);
 		struct path *oldpath_copy = path_create_copy(oldpath);
@@ -615,7 +616,7 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
 	struct dtrack *dt = (struct dtrack *)vt;
 
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
-		PATH_DIFF_FLAG_FILL_MISSING;
+		PATH_DIFF_FLAG_FILL_MISSING ;
 
 	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
 	int num_lczs = path_num_lczs(pl);
@@ -626,6 +627,7 @@ static void dtrack_retrace_overlap(struct path *oldpath, /* {{{ */
 				 path_get_id(newpath))){
 			loge(LOG_DEBUG, __FILE__, __LINE__);
 		}
+		path_lczs_destroy(pl);
 		return;
 	}
 

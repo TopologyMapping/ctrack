@@ -322,7 +322,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 
 		// Using scamper instead of scamper
 		char *fmt;
-		if(prober->scamper_port == 0)
+		if(prober->scamper_port != 0)
 			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d | sc_warts2json | sc_wartslb2dtrack > %s";
 		else
 			fmt = "sudo %s -p %d -O json -c \"tracelb -P icmp-echo -f %d\" -i %s | sc_wartslb2dtrack > %s";

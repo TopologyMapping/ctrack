@@ -1050,7 +1050,7 @@ int pathdb_naliases(struct pathdb *db, uint32_t dst) /* {{{ */
 int pathdb_cmp_path(void *p1, void *p2, void *dummy) /* {{{ */
 {
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
-				PATH_DIFF_FLAG_FILL_MISSING;
+				PATH_DIFF_FLAG_FILL_MISSING ;
 	struct path_lczs *pl = path_diff(p1, p2, flags);
 	int changes = pl->num_lczs;
 	path_lczs_destroy(pl);
