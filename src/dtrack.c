@@ -778,8 +778,8 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
 	if(!p) goto out_nopath;
 
-	logd(LOG_INFO, "%s: locking remap_mutex\n", __func__);
-	pthread_mutex_lock(&dt->remap_mutex);
+	logd(LOG_INFO, "%s: locking mutex\n", __func__);
+	pthread_mutex_lock(&dt->mutex);
 
 	/* If a probe sent by remap to an intersecting path detects a
 	 change, we add the dst to epoch that guarantees no recursion
@@ -843,8 +843,8 @@ static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{
 	dtrack_update_transaction_id(dt);
 	dt->remap_pending_probes--;
 
-	logd(LOG_INFO, "%s: unlocking remap_mutex\n", __func__);
-	pthread_mutex_unlock(&dt->remap_mutex);
+	logd(LOG_INFO, "%s: unlocking mutex\n", __func__);
+	pthread_mutex_unlock(&dt->mutex);
 
 	return;
 
