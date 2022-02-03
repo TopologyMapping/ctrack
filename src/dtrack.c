@@ -390,7 +390,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		struct pathhop *hop = path_get_pathhop(p, next_hop);
 		if(!hop) goto out_toolong;
 		iffmin = pathhop_iffmin(hop);
-                struct *iffmin_str = iface_tostr(iffmin);
+                char *iffmin_str = iface_tostr(iffmin);
 		logd(LOG_EXTRA, "%s: iffmin: %s\n", __func__, iffmin_str);
                 free(iffmin_str);
 
