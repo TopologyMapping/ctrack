@@ -878,6 +878,12 @@ char * iface_tostr(const struct iface *iface) /* {{{ */
 		bufsz--;
 		bufsz = (bufsz < 0) ? 0 : bufsz;
 	}
+	if(*(strchr(flowids, '\0') - 1) == ','){
+		*(strchr(flowids, '\0') - 1) = '\0'; /* remove trailing comma */
+	} else {
+		snprintf(flowids, 10, "-1");
+	}
+
 	assert(*(strchr(flowids, '\0') - 1) == ',');
 	*(strchr(flowids, '\0') - 1) = '\0'; /* remove trailing comma */
 
