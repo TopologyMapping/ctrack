@@ -112,7 +112,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->dstlist = malloc(opts->dstcnt * sizeof(uint32_t));
 	if(!dt->dstlist) logea(__FILE__, __LINE__, NULL);
 	memcpy(dt->dstlist, opts->dstlist, opts->dstcnt*sizeof(uint32_t));
-	dt->priorize_intersecting_paths = opts->priorize_intersecting_paths; 
+	dt->priorize_intersecting_paths = opts->priorize_intersecting_paths;
 	dt->dstcnt = opts->dstcnt;
 	dt->budget = opts->probing_budget;
 	dt->budgetfull = opts->probing_budget;
@@ -384,16 +384,18 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	struct iface *iffmin = NULL;
 	struct ifinfo *iiffmin = NULL;
 	if(dt->probing_algorithm == 1){ /* per-hop */
-		
+
 		int next_hop = path_nexthop(p);
 		logd(LOG_EXTRA, "%s: nexthop: %d\n", __func__, next_hop);
 		struct pathhop *hop = path_get_pathhop(p, next_hop);
 		if(!hop) goto out_toolong;
 		iffmin = pathhop_iffmin(hop);
-		logd(LOG_EXTRA, "%s: iffmin: %s\n", __func__, iface_tostr(iffmin));
+                struct *iffmin_str = iface_tostr(iffmin);
+		logd(LOG_EXTRA, "%s: iffmin: %s\n", __func__, iffmin_str);
+                free(iffmin_str);
 
 	} else if(dt->probing_algorithm == 0){ /* per-link */
-		
+
 		struct pavl_traverser trav;
 		struct iface *ciff = pavl_t_first(&trav, path_interfaces(p));
 		for(; ciff; ciff = pavl_t_next(&trav)) {

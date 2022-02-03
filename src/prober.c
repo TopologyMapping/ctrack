@@ -320,8 +320,11 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 		snprintf(data->outfile, CMDLINE_LEN, filefmt, "scamper",
 				req->timestr, addr);
 
-		// Using scamper instead of scamper
 		char *fmt;
+
+		data->cmdline = malloc(CMDLINE_LEN);
+		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
+		
 		if(prober->scamper_port != 0){
 			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d | sc_warts2json | sc_wartslb2dtrack > %s";
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
@@ -333,8 +336,6 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 				prober->scamper_path, prober->probing_rate,
 				prober->first_ttl, addr, data->outfile);
 		}
-		data->cmdline = malloc(CMDLINE_LEN);
-		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 		break;
