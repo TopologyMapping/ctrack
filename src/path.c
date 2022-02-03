@@ -884,9 +884,6 @@ char * iface_tostr(const struct iface *iface) /* {{{ */
 		snprintf(flowids, 10, "-1");
 	}
 
-	assert(*(strchr(flowids, '\0') - 1) == ',');
-	*(strchr(flowids, '\0') - 1) = '\0'; /* remove trailing comma */
-
 	buf = malloc(1024);
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	buf[0] = '\0';
