@@ -179,11 +179,11 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		char *pfx = malloc(strlen(opts->output_dir) + 10);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
 		sprintf(pfx, "%s/paths", opts->output_dir);
-		dt->pathfd = cyc_init_periodic(pfx, 300);
+		dt->pathfd = cyc_init_periodic(pfx, opts->output_rates_period);
 		if(!dt->pathfd) logea(__FILE__, __LINE__, NULL);
 		if(opts->output_probes) {
 			sprintf(pfx, "%s/probes", opts->output_dir);
-			dt->probefd = cyc_init_periodic(pfx, 300);
+			dt->probefd = cyc_init_periodic(pfx, opts->output_rates_period);
 			if(!dt->probefd) logea(__FILE__, __LINE__, NULL);
 		}
 		free(pfx);
@@ -195,7 +195,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		char *pfx = malloc(strlen(opts->output_dir) + 15);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
 		sprintf(pfx, "%s/probe_remap", opts->output_dir);
-		dt->remapfd = cyc_init_periodic(pfx, 300);
+		dt->remapfd = cyc_init_periodic(pfx, opts->output_rates_period);
 		if(!dt->remapfd) logea(__FILE__, __LINE__, NULL);
 		free(pfx);
 	}
@@ -204,7 +204,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		char *pfx = malloc(strlen(opts->output_dir) + 15);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
 		sprintf(pfx, "%s/lcz", opts->output_dir);
-		dt->lczfd = cyc_init_periodic(pfx, 300);
+		dt->lczfd = cyc_init_periodic(pfx, opts->output_rates_period);
 		if(!dt->remapfd) logea(__FILE__, __LINE__, NULL);
 		free(pfx);
 	}
