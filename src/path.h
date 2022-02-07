@@ -53,6 +53,7 @@ int path_lcz_len_new(struct path_lczs *,int);
 int path_num_lczs(struct path_lczs *);
 
 uint32_t path_dst(const struct path *p);
+uint32_t path_flags(const struct path *p);
 const uint32_t * path_dstptr(const struct path *p);
 struct timespec path_tstamp(const struct path *p);
 int path_length(const struct path *p);

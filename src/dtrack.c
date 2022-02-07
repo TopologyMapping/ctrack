@@ -390,9 +390,21 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		struct pathhop *hop = path_get_pathhop(p, next_hop);
 		if(!hop) goto out_toolong;
 		iffmin = pathhop_iffmin(hop);
-                char *iffmin_str = iface_tostr(iffmin);
+        char *iffmin_str = iface_tostr(iffmin);
 		logd(LOG_EXTRA, "%s: iffmin: %s\n", __func__, iffmin_str);
-                free(iffmin_str);
+        free(iffmin_str);
+
+		// Sends a probe beyond the path length if path does not
+		// reach the destination.
+		if((path_flags(p) & PATH_FLAG_NO_REACHABILITY) && (next_hop == path_length(p)-1)){
+			dt->pending_probes++;
+			int delta = rand() % (MAX_PATH_LENGTH - path_length(p));
+			if(delta < 0) delta = 0;
+			int ttl_beyond = path_length(p) + delta;
+			char *timestr = dtrack_ident_str();
+			prober_probe(dt->prober, dst, ttl_beyond + dt->first_ttl , 0, timestr);
+			free(timestr);
+		}
 
 	} else if(dt->probing_algorithm == 0){ /* per-link */
 
@@ -532,8 +544,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	dtrack_update_transaction_id(dt);
 
 	if(tool == PROBER_REMAP_REMAPRT) {
-		struct path *oldpath = map_find(dt->dst2path, &dst, NULL);
-		path_fix_src(newpath, oldpath);
+		//struct path *oldpath = map_find(dt->dst2path, &dst, NULL);
+		//path_fix_src(newpath, oldpath);
 		dtrack_store_path(dt, newpath, req->timestr, "remaprt", nprobes);
 	} else {
 		dtrack_store_path(dt, newpath, req->timestr, "scamper", nprobes);
