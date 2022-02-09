@@ -385,7 +385,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	struct ifinfo *iiffmin = NULL;
 	if(dt->probing_algorithm == 1){ /* per-hop */
 
-		int next_hop = path_nexthop(p);
+		int next_hop = path_nexthop(p, MAX_PATH_LENGTH);
 		logd(LOG_EXTRA, "%s: nexthop: %d\n", __func__, next_hop);
 		struct pathhop *hop = path_get_pathhop(p, next_hop);
 		if(!hop) goto out_toolong;
@@ -393,18 +393,6 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
         char *iffmin_str = iface_tostr(iffmin);
 		logd(LOG_EXTRA, "%s: iffmin: %s\n", __func__, iffmin_str);
         free(iffmin_str);
-
-		// Sends a probe beyond the path length if path does not
-		// reach the destination.
-		if((path_flags(p) & PATH_FLAG_NO_REACHABILITY) && (next_hop == path_length(p)-1)){
-			dt->pending_probes++;
-			int delta = rand() % (MAX_PATH_LENGTH - path_length(p));
-			if(delta < 0) delta = 0;
-			int ttl_beyond = path_length(p) + delta;
-			char *timestr = dtrack_ident_str();
-			prober_probe(dt->prober, dst, ttl_beyond + dt->first_ttl , 0, timestr);
-			free(timestr);
-		}
 
 	} else if(dt->probing_algorithm == 0){ /* per-link */
 

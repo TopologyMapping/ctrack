@@ -95,6 +95,6 @@ int pathhop_star(const struct pathhop *h);
 /* return the iface with the lowest time stamp. */
 struct iface* pathhop_iffmin(struct pathhop *);
 /* iterator for struct path*/
-int path_nexthop(struct path *);
+int path_nexthop(struct path *, int);
 
 #endif

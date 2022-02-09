@@ -407,10 +407,20 @@ int* path_lcz_hops_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_i
 int path_lcz_len_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_new;}
 int path_num_lczs(struct path_lczs *pl) { return pl->num_lczs;}
 
-int path_nexthop(struct path *path){
+int path_nexthop(struct path *path, int max_path_length){
 	/* if a problem occurs and a path was not measured, just send a probe to the first hop */
 	if(path->length == 0) return 0;
 	int curr_hop = path->next_probe_hop;
+	if((path->flags & PATH_FLAG_NO_REACHABILITY) && (curr_hop == path->length-1)){
+		path->next_probe_hop = -2;
+		return curr_hop;
+	}
+	if(curr_hop == -2){
+		int delta = rand() % (max_path_length - path->length);
+		if(delta < 0) delta = 0;
+		path->next_probe_hop = 0;
+		return path->length + delta;
+	}
 	path->next_probe_hop = (path->next_probe_hop+1) % path->length;
 	return curr_hop;
 }
