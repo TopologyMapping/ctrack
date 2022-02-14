@@ -655,7 +655,7 @@ static char* dtrack_process_lcz(struct path *oldpath, struct path *newpath,
 	int len_old = path_lcz_len_old(pl, lcz_id);
 
 	// Logging
-	int max_chars = (dt->dstcnt)*(MAX_NUM_CHAR_IP_ADDRESS+25)+250;
+	int max_chars = (dt->dstcnt)*(MAX_NUM_CHAR_IP_ADDRESS+30)+250;
 	char *outstr = (char*)malloc(max_chars*sizeof(char));
 	char *outstrcnt = outstr;
 
