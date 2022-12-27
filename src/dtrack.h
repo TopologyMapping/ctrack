@@ -93,7 +93,7 @@ struct intersection {
 	int already_queued;
 };
 
-struct dtrack * dtrack_create(const struct opts *opts);
+struct dtrack * dtrack_create(struct opts *opts);
 void dtrack_destroy(struct dtrack *dt);
 
 #endif

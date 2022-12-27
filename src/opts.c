@@ -46,7 +46,7 @@ printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to Scamper executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
-printf("\t-x ID\t\tICMP ID used in detection probes.\n");
+printf("\t-x ID\t\tICMP base ID used in detection probes: # used [base,base+3].\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o DIR\t\toutput directory.\n");
@@ -87,7 +87,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->remaprt_path = NULL;
 	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
 	opts->lockfile_fd = -1;
-	opts->icmpid = 10;
+	opts->icmpid = getpid();
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
 	opts->output_probes = 0;
@@ -167,7 +167,7 @@ struct opts * opts_parse(int argc, char **argv)
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'f':
-			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			printf("%s",optarg);
 			assert(opts->lockfile_path);
 			free(opts->lockfile_path);
 			opts->lockfile_path = strdup(optarg);

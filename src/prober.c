@@ -59,8 +59,7 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data,
-		uint16_t icmpinc) {
+		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
 	struct prober *prober = malloc(sizeof(struct prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
@@ -69,14 +68,15 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->first_ttl = opts->first_ttl;
 	prober->scamper_port = opts->scamper_port;
 	prober->probing_rate = opts->budget_control ? SCAMPER_MAX_RATE : opts->probing_budget;
-	prober->confirm = confirm_create(opts->iface, opts->icmpid + icmpinc, opts->remap_tools);
+	prober->confirm = confirm_create(opts->iface, opts->icmpid, opts->remap_tools);
 	prober->scamper_path = strdup(opts->scamper_path);
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
-		prober->remaprt_icmpid = opts->icmpid + icmpinc + 1;
+		prober->remaprt_icmpid = opts->icmpid+1;
 	}
 	prober->iface = strdup(opts->iface);
 
+	logd(LOG_INFO, "%s icmpid used %d\n", __func__, opts->icmpid);
 	if(!prober->scamper_path) logea(__FILE__, __LINE__, NULL);
 	prober->refcnt = 0;
 	return prober;
@@ -153,13 +153,24 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	logd(LOG_INFO, "%s starting remap\n", __func__);
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
+	const int CMDLINE_LEN = 24000;
+	char *fmt;
 	for(int i = 0; i < PROBER_MAX_SCAMPER_TRIES; i++) {
 		int status = system(data->cmdline);
-		if((status == -1) || (!WIFEXITED(status)) ||
-				(WEXITSTATUS(status) != EXIT_SUCCESS)) {
-			unlink(data->outfile);
-			continue;
-		}
+		
+		fmt = "cat %s.warts | sc_warts2json | sc_wartslb2dtrack > %s";
+		int chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,\
+				data->outfile, data->outfile);
+		status = system(data->cmdline);
+
+		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,\
+				data->outfile, data->outfile);
+		status = system(data->cmdline);
+		// if((status == -1) || (!WIFEXITED(status)) ||
+		// 		(WEXITSTATUS(status) != EXIT_SUCCESS)) {
+		// 	unlink(data->outfile);
+		// 	continue;
+		// }
 		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
 		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
@@ -324,13 +335,15 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 
 		data->cmdline = malloc(CMDLINE_LEN);
 		if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
-		
+
 		if(prober->scamper_port != 0){
-			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d | sc_warts2json | sc_wartslb2dtrack > %s";
+
+			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d > %s.warts";
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->first_ttl, addr, prober->scamper_port,
 				data->outfile);
-		} else { 
+
+		} else {
 			fmt = "sudo %s -p %d -O json -c \"tracelb -P icmp-echo -f %d\" -i %s | sc_wartslb2dtrack > %s";
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->scamper_path, prober->probing_rate,
