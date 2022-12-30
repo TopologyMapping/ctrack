@@ -10,51 +10,65 @@
 #include "path.h"
 #include "dlist.h"
 #include "dtrack.h"
+#include "log.h"
+
+#define GROUP_STATUS_WAITING 1
+#define GROUP_STATUS_AVAILABLE 0
+#define MAX_UNSUCC_PROBES_SEQ 3
+#define MIN_PROBES_SENT_PER_GROUP 3
+
+#define PROBE_FOUND_CHANGE 1
+#define PROBE_FOUND_NOCHANGE 0
 
 // ---------------- IPaths -------------- //
-struct intersecting_path {
+struct ipath {
   uint32_t dst;
   uint8_t intersection_size;
-  uint8_t *intersection_lcz;
-  uint8_t *intersection_path;
+  int16_t ttl_candidate;
 };
 
-struct intersecting_path* intersecting_path_create(uint32_t);
-void intersecting_path_update(struct intersecting_path*, uint8_t, uint8_t);
-void intersecting_path_destroy(void *data);
-char* intersecting_path_str(void*);
+struct ipath* ipath_create(uint32_t dst, int16_t ttl_candidate, 
+    uint8_t intersection_size);
+uint32_t ipath_get_dst(struct ipath*);
+int16_t ipath_get_ttl_candidate(struct ipath*);
+int16_t ipath_get_intersection_size(struct ipath*);
+void ipath_destroy(void *data);
 
 // ---------------- Group -------------- //
 struct group {
-  struct intersecting_path ** ipaths;
-  int size; // Group size
-  int remap_pos; // Remap position
+  struct dlist *ipaths;
   uint8_t intersection_size;
-  uint8_t *intersection;
+  int probes_sent;
+  int probes_succ;
+  int unsucc_probes_since_succ;
+  double change_prob;
+  int status;
 };
 
-struct group* group_create(uint8_t *, uint8_t);
-void group_add_ipath(struct group*, struct intersecting_path*);
-int group_compare(const void*, const void*);
-void group_destroy(void*);
-char* group_str(void*);
+struct group* group_create(uint8_t intersection_size, 
+    uint8_t lcz_size);
+void group_add_ipath(struct group*, struct ipath*);
+struct ipath* group_pop_ipath(struct group *group);
+void group_set_status(struct group *group, int new_status);
+int group_get_status(struct group *group);
+int group_size(struct group *group);
+void group_destroy(void *data);
 
-// ---------------- Event -------------- //
+// // ---------------- Event -------------- //
 struct event {
-  uint32_t dst;
-  uint8_t *lcz;
+  struct dlist *groups;
+  struct pavl_map *dst2group;
   uint8_t lcz_size;
-  int num_groups;
-  struct group **groups;
-  struct pavl_map *ipaths;
+  uint32_t dst;
+  uint64_t id;
 };
 
-int event_get_ipath_group(struct event*, struct intersecting_path*);
-void event_add_ipath(struct event*, struct intersecting_path*);
-struct event* event_create(struct path_lczs*, uint32_t dst);
-struct intersecting_path* event_get_ipath(struct event*, struct path*, struct path*);
-struct event* event_process(struct path*, struct path*, uint32_t, void *);
-void event_destroy(void*);
-void event_print(struct event*);
+struct event* event_create(uint32_t dst, uint8_t lcz_size, uint64_t id);
+void event_add_ipath(struct event *event, uint32_t dst, 
+    uint8_t ttl_candidate, uint8_t intersection_size);
+struct ipath* event_pop_ipath(struct event *event);
+void event_update(struct event *event, uint32_t dst, int status);
+int event_num_groups(struct event *event);
+void event_destroy(void *data);
 
 #endif

@@ -7,7 +7,7 @@ ctrack_SOURCES = main.c log.c log.h opts.c opts.h pavl.c pavl.h map.c map.h \
 		 rmpcost.c rmpcost.h \
 		 path.c path.h prevcalc.c prevcalc.h featcalc.c featcalc.h \
 		 nn4.c nn4.h alloc.c alloc.h curlpost.c curlpost.h \
-		 cyc.c cyc.h
+		 cyc.c cyc.h events.c events.h
 
 clean-local:
 	-rm -rf *log.txt.* tags

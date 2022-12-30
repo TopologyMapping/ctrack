@@ -50,7 +50,7 @@ void test1(void) /* {{{ */
 	opts->max_probe_period = 0;
 	opts->nn4_fn = nn4_data_file;
 	opts->nn4_prediction_horizon = nn4_data_horizon;
-	opts->paristr_path = NULL;
+	opts->scamper_path = NULL;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
 

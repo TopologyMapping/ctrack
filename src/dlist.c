@@ -150,16 +150,16 @@ void *dlist_find_remove(struct dlist *dl, void *data, /* {{{ */
 	return NULL;
 } /* }}} */
 
-int dlist_search(struct dlist *dl, void *data, /* {{{ */
+void* dlist_search(struct dlist *dl, void *data, /* {{{ */
 		int (*cmp)(void *a, void *b, void *d), void *user_data)
 {
 	struct dnode *curr;
 	for(curr = dl->head; curr; curr = curr->next) {   
 		if(!curr->data) continue;					 
 		if(cmp(curr->data, data, user_data)) continue;
-		return 1;									 
+		return curr->data;									 
 	}												 
-	return 0;										 
+	return NULL;										 
 } /* }}} */
 
 int dlist_empty(struct dlist *dl) /* {{{ */
@@ -174,6 +174,10 @@ int dlist_empty(struct dlist *dl) /* {{{ */
 		return 0;
 	}
 } /* }}} */
+
+int dlist_size(struct dlist *dl){
+	return dl->count;
+}
 
 void * dlist_get_index(const struct dlist *dl, int idx) /* {{{ */
 {
