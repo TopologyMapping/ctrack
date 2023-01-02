@@ -15,6 +15,7 @@ struct confirm_query {
 	uint8_t ttl;
 	uint8_t flowid;
 	uint8_t ntries;
+	uint64_t routing_event_id;
 	void (*cb)(struct confirm_query *query);
 	void *data;
 

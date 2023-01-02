@@ -96,9 +96,9 @@ struct opts * opts_parse(int argc, char **argv)
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->num_path_aliases = 10;
 	opts->homogeneous_rates = 0;
-	opts->overlap_remap = 0;
+	opts->routing_event_module = 0;
 	opts->start_transaction_id = 1;
-	opts->first_ttl = 1;
+	opts->initial_ttl = 1;
 	opts->probing_algorithm = 0;
 	opts->scamper_port = 0;
 
@@ -106,10 +106,10 @@ struct opts * opts_parse(int argc, char **argv)
 		struct stat statbuf;
 		switch(opt) {
 		case 'Z':
-			opts->first_ttl = atoi(optarg);
+			opts->initial_ttl = atoi(optarg);
 			break;
 		case 'F':
-			opts->overlap_remap = 1;
+			opts->routing_event_module = 1;
 			break;
 		case 'd':
 			if(read_dst_list(opts, optarg)) goto out_eval;

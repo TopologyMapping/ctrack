@@ -73,10 +73,10 @@ struct opts {
 
 	/* Forces DTrack remap all destinations that contains a hop
 	 * recently changed. (-F) */
-	int overlap_remap;
+	int routing_event_module;
    
 	/* Sends probe starting from a particular ttl (-Z) */
-	int first_ttl;
+	int initial_ttl;
 
 	/* Port used to send commands to scamper daemon (-K) */
 	int scamper_port;

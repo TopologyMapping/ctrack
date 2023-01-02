@@ -13,6 +13,7 @@
 #include "path.h"
 
 #define MAX_LCZS 10
+#define NEXT_PROBE_NO_REACHABILITY -2
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -25,9 +26,7 @@ struct path {
 	uint32_t flags; 
 	int length; 
 	int alias;
-	uint64_t transaction_id;
-	uint64_t from_transaction_id;
-	int next_probe_hop; /* used only in per-hop probing*/
+	int next_ttl_to_probe; /* used only in per-hop probing. Starts from 0!*/
 };
 
 struct pathhop {
@@ -125,8 +124,6 @@ struct path * path_create_copy(const struct path *path) /* {{{ */
 	newp->tstamp = path->tstamp;
 	newp->flags = path->flags;
 	newp->alias = path->alias;
-	newp->transaction_id = path->transaction_id;
-	newp->from_transaction_id = path->from_transaction_id;
 
 	newp->hops = malloc(newp->length*sizeof(struct pathhop *));
 	if(!newp->hops) logea(__FILE__, __LINE__, NULL);
@@ -157,9 +154,7 @@ struct path * path_create_str(const char *buf) /* {{{ */
 	p->length = 0;
 	p->flags = 0;
 	p->alias = -1;
-	p->transaction_id = 0;
-	p->from_transaction_id = 0;
-	p->next_probe_hop = 0; /* array starts from 0 */
+	p->next_ttl_to_probe = 0; /* array starts from 0 */
 	p->ifaces = pavl_create(iface_cmp_ip_data, NULL, NULL);
 	if(!p->ifaces) logea(__FILE__, __LINE__, "pavl_create failed");
 
@@ -359,7 +354,7 @@ int path_check_change(const struct path *p, uint8_t ttl, /* {{{ */
 	return -1;
 } /* }}} */
 
-uint32_t path_detect_overlap(struct path *p, struct pathhop *hop) { /* {{{ */
+uint32_t path_hop_intersection(struct path *p, struct pathhop *hop) { /* {{{ */
 	
 	for(int j = 0; j < hop->nifaces; j++) {
 		struct iface *iface = hop->ifaces[j];
@@ -368,22 +363,6 @@ uint32_t path_detect_overlap(struct path *p, struct pathhop *hop) { /* {{{ */
 	}
 	return UINT32_MAX;
 } /* }}} */
-
-void path_set_id(struct path *p, uint64_t new_id){
-	p->transaction_id = new_id;
-}
-
-uint64_t path_get_id(const struct path *p){
-	return p->transaction_id;
-}
-
-void path_set_fromid(struct path *p, uint64_t new_id){
-	p->from_transaction_id = new_id;
-}
-
-uint64_t path_get_fromid(const struct path *p){
-	return p->from_transaction_id;
-}
 
 uint32_t path_flags(const struct path *p){ return p->flags; }
 uint32_t path_dst(const struct path *p) { return p->dst; }
@@ -401,27 +380,27 @@ int path_length(const struct path *path) { return path->length; }
 struct pathhop* path_get_pathhop(struct path *path, uint8_t ttl) {
 	return (ttl < path->length) ? path->hops[ttl] : NULL;
 }
-int* path_lcz_hops_old(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].hops_old;}
-int path_lcz_len_old(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_old;}
-int* path_lcz_hops_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].hops_new;}
-int path_lcz_len_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_new;}
-int path_num_lczs(struct path_lczs *pl) { return pl->num_lczs;}
+int* path_lczs_hops_old(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].hops_old;}
+int path_lczs_len_old(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_old;}
+int* path_lczs_hops_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].hops_new;}
+int path_lczs_len_new(struct path_lczs *pl, int lcz_id) { return pl->lczs[lcz_id].len_new;}
+int path_lczs_num(struct path_lczs *pl) { return pl->num_lczs;}
 
-int path_nexthop(struct path *path, int max_path_length){
+int path_next_ttl(struct path *path, int max_path_length){
 	/* if a problem occurs and a path was not measured, just send a probe to the first hop */
 	if(path->length == 0) return 0;
-	int curr_hop = path->next_probe_hop;
+	int curr_hop = path->next_ttl_to_probe;
 	if((path->flags & PATH_FLAG_NO_REACHABILITY) && (curr_hop == path->length-1)){
-		path->next_probe_hop = -2;
+		path->next_ttl_to_probe = NEXT_PROBE_NO_REACHABILITY;
 		return curr_hop;
 	}
-	if(curr_hop == -2){
+	if(curr_hop == NEXT_PROBE_NO_REACHABILITY){
 		int delta = rand() % (max_path_length - path->length);
 		if(delta < 0) delta = 0;
-		path->next_probe_hop = 0;
+		path->next_ttl_to_probe = 0;
 		return path->length + delta;
 	}
-	path->next_probe_hop = (path->next_probe_hop+1) % path->length;
+	path->next_ttl_to_probe = (path->next_ttl_to_probe+1) % path->length;
 	return curr_hop;
 }
 /*****************************************************************************
@@ -442,7 +421,6 @@ static void path_diff_fix_branch_join(struct path *p1, struct path *p2,
 	if(*i2 < 0) *i2 = 0;
 	if(*j1 >= p1->length) *j1 = p1->length;
 	if(*j2 >= p2->length) *j2 = p2->length;
-
 }
 
 static uint8_t path_get_ttl(const struct path *p, uint32_t ip) /* {{{ */
@@ -459,7 +437,7 @@ static void path_update_lczs(int start_ttl_old, int end_ttl_old, /* {{{ */
 	int *hops_changed_old = (int*)malloc(num_hops_lcz_old*sizeof(int));
 	
 	int idx_old = 0;				  
-	for(int ttl = start_ttl_old; ttl <= end_ttl_old; ttl++){	  
+	for(int ttl = start_ttl_old; ttl <= end_ttl_old; ttl++){	 
 		hops_changed_old[idx_old] = ttl;
 		idx_old++;					  
 	}		
@@ -482,7 +460,8 @@ static void path_update_lczs(int start_ttl_old, int end_ttl_old, /* {{{ */
 	pl->num_lczs++;
 
 	if(pl->num_lczs%MAX_LCZS == 0){
-		struct lcz *lczs = (struct lcz*)realloc(pl->lczs, (pl->num_lczs+MAX_LCZS)*sizeof(struct lcz));
+		struct lcz *lczs = (struct lcz*)realloc(pl->lczs, 
+			(pl->num_lczs+MAX_LCZS)*sizeof(struct lcz));
 		if(!lczs) goto out_lczs;
 		pl->lczs = lczs;
 	}

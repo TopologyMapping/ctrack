@@ -25,10 +25,11 @@ struct ipath {
   uint32_t dst;
   uint8_t intersection_size;
   int16_t ttl_candidate;
+  uint8_t flowid;
 };
 
 struct ipath* ipath_create(uint32_t dst, int16_t ttl_candidate, 
-    uint8_t intersection_size);
+    uint8_t intersection_size, uint8_t flowid);
 uint32_t ipath_get_dst(struct ipath*);
 int16_t ipath_get_ttl_candidate(struct ipath*);
 int16_t ipath_get_intersection_size(struct ipath*);
@@ -42,15 +43,14 @@ struct group {
   int probes_succ;
   int unsucc_probes_since_succ;
   double change_prob;
-  int status;
+  int probes_in_transit;
 };
 
 struct group* group_create(uint8_t intersection_size, 
     uint8_t lcz_size);
 void group_add_ipath(struct group*, struct ipath*);
 struct ipath* group_pop_ipath(struct group *group);
-void group_set_status(struct group *group, int new_status);
-int group_get_status(struct group *group);
+int group_available(struct group *group);
 int group_size(struct group *group);
 void group_destroy(void *data);
 
@@ -65,9 +65,11 @@ struct event {
 
 struct event* event_create(uint32_t dst, uint8_t lcz_size, uint64_t id);
 void event_add_ipath(struct event *event, uint32_t dst, 
-    uint8_t ttl_candidate, uint8_t intersection_size);
+    uint8_t ttl_candidate, uint8_t intersection_size, uint8_t flowid);
 struct ipath* event_pop_ipath(struct event *event);
 void event_update(struct event *event, uint32_t dst, int status);
+int event_is_done(struct event *event);
+int event_id(struct event *event);
 int event_num_groups(struct event *event);
 void event_destroy(void *data);
 

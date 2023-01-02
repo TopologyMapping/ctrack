@@ -9,6 +9,7 @@
 #include "opts.h"
 #include "prober.h"
 #include "seq.h"
+#include "events.h"
 
 #define DTRACK_FLAG_STOP 1
 #define DTRACK_FLAG_DONE 2
@@ -27,11 +28,10 @@ struct dtrack {
 	int minperiod;
 	int maxperiod;
 	int tools;
-	int overlap_remap;
+	int routing_event_module;
 	int initial_rates_updated;
-	int first_ttl;
+	int initial_ttl;
 	int probing_algorithm;
-	int priorize_intersecting_paths;
 	uint32_t flags;
 
 	/* state: */
@@ -39,7 +39,6 @@ struct dtrack {
 	struct timespec realloc_tstamp;
 	struct timespec realloc_period;
 	int pending_probes;
-	int remap_pending_probes;
 
 	/* remapping queues: */
 	struct pavl_map *retrace_all;
@@ -57,29 +56,21 @@ struct dtrack {
 	struct prober *prober;
 	struct prober *remap_prober;
 	struct rmpcost *rmpcost;
-	uint64_t transaction_id;
 
 	/* output: */
 	char *newpath_post;
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
-	struct cyclic *remapfd;
-	struct cyclic *lczfd;
-
-	/* overlap control: */
-	uint8_t *overlap_budget;
-	struct timespec tstamp_overlap_refresh;
-
-	/* Epoch management: */
-	struct pavl_map *epoch_set;
-	short int epoch_lock;
-	short int epoch_pending_stack;
-	uint64_t curr_remap_transaction_id;
+	struct cyclic *eventsfd;
 
 	/* threading: */
 	pthread_t thread;
 	pthread_mutex_t mutex;
-	pthread_mutex_t remap_mutex;
+
+	/* routing event */
+	struct dlist *routing_event_fifo;
+	struct event *routing_event_curr;
+	uint64_t next_routing_event_id;
 };
 
 struct ifinfo {

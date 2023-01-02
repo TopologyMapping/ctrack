@@ -30,7 +30,7 @@ struct prober {
 	uint16_t remaprt_icmpid;
 	char *iface;
 	int refcnt;
-	int first_ttl;
+	int initial_ttl;
 	int probing_rate;
 	int scamper_port;
 };
@@ -42,8 +42,6 @@ struct tracedata {
 	char *outfile;
 	uint32_t dst;
 	uint8_t ttl;
-	uint64_t from_transaction_id;
-	uint64_t transaction_id;
 };
 
 static void prober_probe_reply(struct confirm_query *q);
@@ -65,7 +63,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->probe_cb = p;
 	prober->trace_cb = t;
 	prober->cb_data = cb_data;
-	prober->first_ttl = opts->first_ttl;
+	prober->initial_ttl = opts->initial_ttl;
 	prober->scamper_port = opts->scamper_port;
 	prober->probing_rate = opts->budget_control ? SCAMPER_MAX_RATE : opts->probing_budget;
 	prober->confirm = confirm_create(opts->iface, opts->icmpid, opts->remap_tools);
@@ -95,10 +93,11 @@ void prober_destroy(struct prober *p) { /* {{{ */
 } /* }}} */
 
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
-		uint8_t flowid, char *triggertime)
+		uint8_t flowid, char *triggertime, uint64_t routing_event_id)
 {
 	struct confirm_query *q = confirm_query_create(dst, ttl, flowid);
 	q->cb = prober_probe_reply;
+	q->routing_event_id = routing_event_id;
 	q->data = p;
 	q->triggertime = strdup(triggertime);
 	p->refcnt++;
@@ -138,7 +137,9 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
-	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, q->triggertime);
+	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, 
+		q->triggertime, q->routing_event_id);
+
 	confirm_query_destroy(q);
 	p->refcnt--;
 	return;
@@ -244,8 +245,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
  * probereq implementations
  ****************************************************************************/
 struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
-		uint8_t ttl, const char *timestr, const char *hopstr,
-		uint64_t transaction_id, uint64_t from_transaction_id)
+		uint8_t ttl, const char *timestr, const char *hopstr)
 {
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);
@@ -255,8 +255,6 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	assert(ttl < 64);
 	req->ttl = ttl;
 	req->timestr = strdup(timestr);
-	req->transaction_id = transaction_id;
-	req->from_transaction_id = from_transaction_id;
 	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
 	req->hopstr = NULL;
 	if(hopstr) {
@@ -340,14 +338,14 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 
 			fmt = "echo \"tracelb -P icmp-echo -f %d %s\" | sc_attach -i - -o - -p %d > %s.warts";
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
-				prober->first_ttl, addr, prober->scamper_port,
+				prober->initial_ttl, addr, prober->scamper_port,
 				data->outfile);
 
 		} else {
 			fmt = "sudo %s -p %d -O json -c \"tracelb -P icmp-echo -f %d\" -i %s | sc_wartslb2dtrack > %s";
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 				prober->scamper_path, prober->probing_rate,
-				prober->first_ttl, addr, data->outfile);
+				prober->initial_ttl, addr, data->outfile);
 		}
 
 		if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);

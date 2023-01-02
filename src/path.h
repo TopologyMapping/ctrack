@@ -34,23 +34,17 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, uint32_t diff_flag
 int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t ip);
 
-/* Id manipulation */
-void path_set_id(struct path *p, uint64_t new_id);
-uint64_t path_get_id(const struct path *p);
-void path_set_fromid(struct path *p, uint64_t new_id);
-uint64_t path_get_fromid(const struct path *p);
-
 /* detect if path p has any ip from hop. returns the ip when a
  * overlap is found or UINT32_MAX if not. */							  
-uint32_t path_detect_overlap(struct path *p, struct pathhop *hop);		
+uint32_t path_hop_intersection(struct path *p, struct pathhop *hop);		
 
-/* path_changes handles. */						
+/* Local Change Zone handles. */						
 void path_lczs_destroy(struct path_lczs *);	 
-int* path_lcz_hops_old(struct path_lczs *,int); 
-int path_lcz_len_old(struct path_lczs *,int);  
-int* path_lcz_hops_new(struct path_lczs *,int); 
-int path_lcz_len_new(struct path_lczs *,int);  
-int path_num_lczs(struct path_lczs *);
+int* path_lczs_hops_old(struct path_lczs *,int); 
+int path_lczs_len_old(struct path_lczs *,int);  
+int* path_lczs_hops_new(struct path_lczs *,int); 
+int path_lczs_len_new(struct path_lczs *,int);  
+int path_lczs_num(struct path_lczs *);
 
 uint32_t path_dst(const struct path *p);
 uint32_t path_flags(const struct path *p);
@@ -94,7 +88,8 @@ int pathhop_star(const struct pathhop *h);
 
 /* return the iface with the lowest time stamp. */
 struct iface* pathhop_iffmin(struct pathhop *);
-/* iterator for struct path*/
-int path_nexthop(struct path *, int);
+
+/* Returns a TTL to probe */
+int path_next_ttl(struct path *, int);
 
 #endif

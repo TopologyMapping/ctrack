@@ -38,11 +38,11 @@ void test0() /* {{{ */
   group = group_create(5, 7);
 
   inet_pton(AF_INET, "1.1.1.1", &dst); 
-  ipath = ipath_create(dst, 4, 3);
+  ipath = ipath_create(dst, 4, 3, 0);
   group_add_ipath(group, ipath);
 
   inet_pton(AF_INET, "1.1.1.2", &dst); 
-  ipath = ipath_create(dst, 5, 2);
+  ipath = ipath_create(dst, 5, 2, 0);
   group_add_ipath(group, ipath);
 
   if(group_size(group) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -66,19 +66,19 @@ void test1() /* {{{ */
   struct event *ev = event_create(dst, 4, 1);
 
   inet_pton(AF_INET, "1.1.1.2", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.3", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.4", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.5", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.6", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.7", &dst);
-  event_add_ipath(ev, dst, 5, 2);
+  event_add_ipath(ev, dst, 5, 2, 0);
   inet_pton(AF_INET, "1.1.1.8", &dst);
-  event_add_ipath(ev, dst, 5, 2);
+  event_add_ipath(ev, dst, 5, 2, 0);
 
   ipath = event_pop_ipath(ev);
   if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -126,19 +126,19 @@ void test2() /* {{{ */
   struct event *ev = event_create(dst, 4, 1);
 
   inet_pton(AF_INET, "1.1.1.2", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.3", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.4", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.5", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.6", &dst);
-  event_add_ipath(ev, dst, 5, 3);
+  event_add_ipath(ev, dst, 5, 3, 0);
   inet_pton(AF_INET, "1.1.1.7", &dst);
-  event_add_ipath(ev, dst, 5, 2);
+  event_add_ipath(ev, dst, 5, 2, 0);
   inet_pton(AF_INET, "1.1.1.8", &dst);
-  event_add_ipath(ev, dst, 5, 2);
+  event_add_ipath(ev, dst, 5, 2, 0);
 
   ipath = event_pop_ipath(ev);
   if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);

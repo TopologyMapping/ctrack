@@ -16,8 +16,6 @@ struct probereq {
 	char *timestr;
 	char *hopstr; /* remaproute specific */
 	void *data; /* user data (never touched) */
-	uint64_t transaction_id;
-	uint64_t from_transaction_id; /* > 0 if it came from a overlap. */
 };
 
 enum remapper {
@@ -33,7 +31,8 @@ typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, int ttl,
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */
 typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
-		uint32_t answer_ip, void *user_data, char *triggertime);
+		uint32_t answer_ip, void *user_data, char *triggertime, 
+		uint64_t routing_event_id);
 
 /* a prober is a dtrack-oriented wrapper around paris-traceroute and the
  * confirm module. [device] should be the name of the interface used by the
@@ -49,7 +48,8 @@ void prober_destroy(struct prober *p);
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a
  * given [flowid]. when an answer is received (or when all retransmissions
  * timeout), the [probe_cb] callback is called. */
-void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid, char *triggertime);
+void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, uint8_t flowid, 
+		char *triggertime, uint64_t routing_event_id);
 
 /* this runs scamper or remaprt towards [req->dst]. when they finish the
  * [p->trace_cb] callback will be called. */
@@ -57,8 +57,7 @@ void prober_remap(struct prober *p, const struct probereq *req);
 
 /* this function duplicates timestr */
 struct probereq * prober_request_create(int request, uint32_t dst, uint8_t ttl,
-	const char *timestr, const char *hopstr, uint64_t transaction_id, 
-	uint64_t from_transaction_id);
+	const char *timestr, const char *hopstr);
 
 void prober_request_destroy(struct probereq *req);
 void prober_request_destroy_map(void *key, void *value, void *dummy);

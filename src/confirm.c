@@ -532,6 +532,7 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 	query->dst = dst;
 	query->ttl = ttl;
 	query->flowid = flowid;
+	query->routing_event_id = 0;
 	query->ip = UINT_MAX;
 	query->probetime.tv_sec = 1;
 	query->timeout.tv_sec = 3;
