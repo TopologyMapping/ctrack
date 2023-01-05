@@ -12,8 +12,8 @@
 #include "dtrack.h"
 #include "log.h"
 
-#define GROUP_STATUS_WAITING 1
-#define GROUP_STATUS_AVAILABLE 0
+#define MAX_LCZ_HOPS 32
+#define MAX_PROBES_PER_HOP 30
 #define MAX_UNSUCC_PROBES_SEQ 3
 #define MIN_PROBES_SENT_PER_GROUP 3
 
@@ -21,23 +21,31 @@
 #define PROBE_FOUND_NOCHANGE 0
 
 // ---------------- IPaths -------------- //
+struct hop_ipath{
+  uint8_t ttl;
+  uint8_t flowid;
+  uint8_t ttl_event;
+};
+
 struct ipath {
   uint32_t dst;
   uint8_t intersection_size;
-  int16_t ttl_candidate;
-  uint8_t flowid;
+  struct hop_ipath hops_ipath[MAX_LCZ_HOPS];
 };
 
-struct ipath* ipath_create(uint32_t dst, int16_t ttl_candidate, 
-    uint8_t intersection_size, uint8_t flowid);
-uint32_t ipath_get_dst(struct ipath*);
-int16_t ipath_get_ttl_candidate(struct ipath*);
+struct ipath* ipath_create(uint32_t dst);
+void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t ttl,
+    uint8_t flowid, uint8_t ttl_event);
 int16_t ipath_get_intersection_size(struct ipath*);
+struct hop_ipath* ipath_get_ipath_hop_by_lcz_ttl(struct ipath *ipath, 
+    uint8_t ttl_event);
+uint32_t ipath_get_dst(struct ipath *ipath);
 void ipath_destroy(void *data);
 
 // ---------------- Group -------------- //
 struct group {
   struct dlist *ipaths;
+  struct dlist *ipaths_done;
   uint8_t intersection_size;
   int probes_sent;
   int probes_succ;
@@ -46,8 +54,7 @@ struct group {
   int probes_in_transit;
 };
 
-struct group* group_create(uint8_t intersection_size, 
-    uint8_t lcz_size);
+struct group* group_create(uint8_t intersection_size, uint8_t lcz_size);
 void group_add_ipath(struct group*, struct ipath*);
 struct ipath* group_pop_ipath(struct group *group);
 int group_available(struct group *group);
@@ -55,22 +62,36 @@ int group_size(struct group *group);
 void group_destroy(void *data);
 
 // // ---------------- Event -------------- //
+struct hop_lcz {
+  uint8_t ttl;
+  int probes_sent;
+};
+
 struct event {
   struct dlist *groups;
+  struct dlist *groups_done;
   struct pavl_map *dst2group;
   uint8_t lcz_size;
   uint32_t dst;
   uint64_t id;
+  int pending_probes;
+  struct hop_lcz hops_lcz[MAX_LCZ_HOPS];
+  struct cyclic *fd;
 };
 
-struct event* event_create(uint32_t dst, uint8_t lcz_size, uint64_t id);
-void event_add_ipath(struct event *event, uint32_t dst, 
-    uint8_t ttl_candidate, uint8_t intersection_size, uint8_t flowid);
-struct ipath* event_pop_ipath(struct event *event);
+struct event* event_create(uint32_t dst, int *lcz_hops_old,
+    uint8_t lcz_size, uint64_t id, struct cyclic *fd);
+void event_add_ipath(struct event *event, struct ipath *ipath);
+void event_pop_ipath_info(struct event *event, uint32_t *dst, 
+    uint8_t *ttl, uint8_t *flowid);
 void event_update(struct event *event, uint32_t dst, int status);
-int event_is_done(struct event *event);
 int event_id(struct event *event);
+int event_is_done(struct event *event);
 int event_num_groups(struct event *event);
+struct group* event_get_group(struct event *event, int index);
+void event_log_ipath(struct event *ev, struct ipath* ipath);
+void event_log_group(struct event *ev, struct group* group);
+void event_log(struct event *ev, char* time);
 void event_destroy(void *data);
 
 #endif

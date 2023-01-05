@@ -23,6 +23,7 @@ int main(int argc, char **argv)
     test0();
     test1();
     test2();
+    test3();
 
     log_destroy();
     exit(EXIT_SUCCESS);
@@ -38,139 +39,353 @@ void test0() /* {{{ */
   group = group_create(5, 7);
 
   inet_pton(AF_INET, "1.1.1.1", &dst); 
-  ipath = ipath_create(dst, 4, 3, 0);
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 2, 2, 3);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 4);
+  ipath_add_hop_to_ipath(ipath, 4, 3, 5);
   group_add_ipath(group, ipath);
 
   inet_pton(AF_INET, "1.1.1.2", &dst); 
-  ipath = ipath_create(dst, 5, 2, 0);
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 3, 4, 3);
+  ipath_add_hop_to_ipath(ipath, 4, 5, 4);
   group_add_ipath(group, ipath);
 
   if(group_size(group) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   ipath = group_pop_ipath(group);
-  if(ipath_get_ttl_candidate(ipath) != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   if(ipath_get_intersection_size(ipath) != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  struct hop_ipath* hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 4);
+  if(hi->ttl != 3 && hi->flowid != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 5);
+  if(hi->ttl != 4 && hi->flowid != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   ipath_destroy((void*) ipath);
 
-  if(group_size(group) != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  ipath = group_pop_ipath(group);
+  if(ipath_get_intersection_size(ipath) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 3);
+  if(hi->ttl != 3 && hi->flowid != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 4);
+  if(hi->ttl != 4 && hi->flowid != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  ipath_destroy((void*) ipath);   
+
+  if(group_size(group) != 0) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   group_destroy((void*) group);
 }
 
 void test1() /* {{{ */
 {
+  // SBRC Paper test
+
   printf("##### test-event 1 #####\n");
+	char *pstr1 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
+      "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
+      "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
+      "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
+      "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
+      "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(pstr2);
+
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+		PATH_DIFF_FLAG_FILL_MISSING ;
+
+  struct path_lczs *pl = path_diff(p1, p2, flags);
+	int *lcz_hops_old = path_lczs_hops_old(pl, 0);
+	int lcz_len_old = path_lczs_len_old(pl, 0);
+
+  if(lcz_len_old != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
   uint32_t dst;
+  inet_pton(AF_INET, "20.20.20.1", &dst);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+
   struct ipath *ipath;
+  inet_pton(AF_INET, "20.20.20.2", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  event_add_ipath(ev, ipath);
 
-  inet_pton(AF_INET, "1.1.1.1", &dst);
-  struct event *ev = event_create(dst, 4, 1);
+  inet_pton(AF_INET, "20.20.20.3", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  event_add_ipath(ev, ipath);
 
-  inet_pton(AF_INET, "1.1.1.2", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.3", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.4", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.5", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.6", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.7", &dst);
-  event_add_ipath(ev, dst, 5, 2, 0);
-  inet_pton(AF_INET, "1.1.1.8", &dst);
-  event_add_ipath(ev, dst, 5, 2, 0);
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.5", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.6", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.7", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.8", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 2)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.9", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 2)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  uint32_t dst_pop;
+  uint8_t ttl, flowid;
 
-  if(event_num_groups(ev) != 0) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_destroy(ev);
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.8", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
 
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.9", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  if(event_num_groups(ev) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.2", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.3", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+  if(event_num_groups(ev) != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.5", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.6", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.7", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+  if(!event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  path_lczs_destroy(pl);
+  event_destroy((void*) ev);
+  path_destroy(p1);
+	path_destroy(p2);
 }
-
 
 void test2() /* {{{ */
 {
   printf("##### test-event 2 #####\n");
+	char *pstr1 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
+      "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
+      "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
+      "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
+      "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
+      "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(pstr2);
+
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+		PATH_DIFF_FLAG_FILL_MISSING ;
+
+  struct path_lczs *pl = path_diff(p1, p2, flags);
+	int *lcz_hops_old = path_lczs_hops_old(pl, 0);
+	int lcz_len_old = path_lczs_len_old(pl, 0);
+
+  if(lcz_len_old != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
   uint32_t dst;
+  inet_pton(AF_INET, "20.20.20.1", &dst);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+
   struct ipath *ipath;
+  inet_pton(AF_INET, "20.20.20.2", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  event_add_ipath(ev, ipath);
 
-  inet_pton(AF_INET, "1.1.1.1", &dst);
-  struct event *ev = event_create(dst, 4, 1);
+  inet_pton(AF_INET, "20.20.20.3", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  event_add_ipath(ev, ipath);
 
-  inet_pton(AF_INET, "1.1.1.2", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.3", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.4", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.5", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.6", &dst);
-  event_add_ipath(ev, dst, 5, 3, 0);
-  inet_pton(AF_INET, "1.1.1.7", &dst);
-  event_add_ipath(ev, dst, 5, 2, 0);
-  inet_pton(AF_INET, "1.1.1.8", &dst);
-  event_add_ipath(ev, dst, 5, 2, 0);
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.5", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.6", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.7", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_CHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.8", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 3)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  inet_pton(AF_INET, "20.20.20.9", &dst); 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  event_add_ipath(ev, ipath);
 
-  ipath = event_pop_ipath(ev);
-  if(ipath_get_intersection_size(ipath) != 2)  printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, ipath_get_dst(ipath), PROBE_FOUND_NOCHANGE);
-  ipath_destroy(ipath);
+  uint32_t dst_pop;
+  uint8_t ttl, flowid;
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.8", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.2", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  event_update(ev, dst, PROBE_FOUND_NOCHANGE);
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  inet_pton(AF_INET, "20.20.20.5", &dst); 
+  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  path_lczs_destroy(pl);
+  event_destroy((void*) ev);
+  path_destroy(p1);
+	path_destroy(p2);
+}
+
+void test3() /* {{{ */
+{
+  printf("##### test-event 3 #####\n");
+	char *pstr1 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
+      "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
+      "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
+      "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
+      "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
+      "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(pstr2);
+
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+		PATH_DIFF_FLAG_FILL_MISSING ;
+
+  struct path_lczs *pl = path_diff(p1, p2, flags);
+	int *lcz_hops_old = path_lczs_hops_old(pl, 0);
+	int lcz_len_old = path_lczs_len_old(pl, 0);
+
+  if(lcz_len_old != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  uint32_t dst;
+  inet_pton(AF_INET, "21.21.21.1", &dst);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+
+  struct ipath *ipath;
+  char dst_str[INET_ADDRSTRLEN];
+  for(int i=0; i < 50; i++){
+    snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
+    inet_pton(AF_INET, dst_str, &dst);
+    ipath = ipath_create(dst);
+    ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+    event_add_ipath(ev, ipath);
+  }
 
   if(event_num_groups(ev) != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_destroy(ev);
+  
+  uint32_t dst_pop;
+  uint8_t ttl, flowid;
+  for(int i=0; i < 30; i++){
+    event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+    if(dst_pop == UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  }
 
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  path_lczs_destroy(pl);
+  event_destroy((void*) ev);
+  path_destroy(p1);
+	path_destroy(p2);
 }

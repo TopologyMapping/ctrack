@@ -12,7 +12,7 @@
 #include "dlist.h"
 #include "path.h"
 
-#define MAX_LCZS 10
+#define MAX_LCZS 32
 #define NEXT_PROBE_NO_REACHABILITY -2
 /*****************************************************************************
  * static declarations
@@ -395,8 +395,9 @@ int path_next_ttl(struct path *path, int max_path_length){
 		return curr_hop;
 	}
 	if(curr_hop == NEXT_PROBE_NO_REACHABILITY){
+		assert(path->length < max_path_length);
 		int delta = rand() % (max_path_length - path->length);
-		if(delta < 0) delta = 0;
+		assert(delta >= 0);
 		path->next_ttl_to_probe = 0;
 		return path->length + delta;
 	}
