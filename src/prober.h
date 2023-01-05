@@ -4,8 +4,6 @@
 #include <inttypes.h>
 #include "opts.h"
 
-#define PROBER_PARIS_RETRACE_TTL (-1)
-
 struct prober;
 
 struct probereq {
@@ -13,6 +11,7 @@ struct probereq {
 	int pending;
 	uint32_t dst;
 	uint8_t ttl;
+	uint64_t routing_event_id;
 	char *timestr;
 	char *hopstr; /* remaproute specific */
 	void *data; /* user data (never touched) */

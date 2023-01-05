@@ -257,6 +257,7 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	req->timestr = strdup(timestr);
 	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
 	req->hopstr = NULL;
+	req->routing_event_id = 0;
 	if(hopstr) {
 		assert(PROBER_REMAP_REMAPRT & request);
 		req->hopstr = strdup(hopstr);

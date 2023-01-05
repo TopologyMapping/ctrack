@@ -75,6 +75,7 @@ struct event {
   uint32_t dst;
   uint64_t id;
   int pending_probes;
+  int pending_remaps;
   struct hop_lcz hops_lcz[MAX_LCZ_HOPS];
   struct cyclic *fd;
 };
@@ -89,6 +90,8 @@ int event_id(struct event *event);
 int event_is_done(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
+void event_inc_remap(struct event *event);
+void event_dec_remap(struct event *event);
 void event_log_ipath(struct event *ev, struct ipath* ipath);
 void event_log_group(struct event *ev, struct group* group);
 void event_log(struct event *ev, char* time);

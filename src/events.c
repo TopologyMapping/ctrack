@@ -107,6 +107,7 @@ struct event* event_create(uint32_t dst, int *lcz_hops_old,
   event->lcz_size = lcz_size;
   event->id = id;
   event->pending_probes = 0;
+  event->pending_remaps = 0;
   event->fd = fd;
   for(int i; i < lcz_size; i++){
     event->hops_lcz[i].ttl = lcz_hops_old[i];
@@ -133,7 +134,7 @@ void event_add_ipath(struct event *event, struct ipath *ipath){
 }
 
 void event_set_group_done(struct event *event, struct group *group){
-    event_log_group(event, group);
+    if(event->fd) event_log_group(event, group);
     struct group *group_from_list = (struct group*) 
       dlist_find_remove(event->groups, &group->intersection_size, group_cmp_int, NULL);
     assert(group == group_from_list);
@@ -164,7 +165,7 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *ttl, uint
     ipath = group_pop_ipath(best_group);
     dlist_push_right(best_group->ipaths_done, ipath);
     hi = NULL;
-    for(int i=0; i < event->lcz_size; i++){
+    for(int i=0; i < event->lcz_size; i++){ // i=1 skips branch
       if(event->hops_lcz[i].probes_sent < MAX_PROBES_PER_HOP){
         hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, event->hops_lcz[i].ttl);
         if(hi){ // Found a candidate
@@ -219,7 +220,9 @@ int event_id(struct event *event){
 }
 
 int event_is_done(struct event *event){
-  if(!event->pending_probes && !dlist_size(event->groups)) return 1;
+  if(!event->pending_probes && !event->pending_remaps && 
+      !dlist_size(event->groups)) 
+    return 1;
   return 0;
 }
 
@@ -229,6 +232,14 @@ int event_num_groups(struct event *event){
 
 struct group* event_get_group(struct event *event, int index){
   return (struct group*) dlist_get_index(event->groups, index);
+}
+
+void event_inc_remap(struct event *event){
+  event->pending_remaps++;
+}
+
+void event_dec_remap(struct event *event){
+  event->pending_remaps--;
 }
 
 void event_log_ipath(struct event *ev, struct ipath* ipath){
@@ -276,7 +287,7 @@ void event_log(struct event *ev, char* time){
   char outstr[400] = "";
   char tempstr[200];
   sprintf(tempstr, "event eventid=%" PRIu64 " lcz_size=%d dst=%s time=%s "
-      "groups=%d groups_done=%d pending_probes=%d",
+      "groups=%d groups_done=%d pending_probes=%d ",
       ev->id, ev->lcz_size, addr, time, dlist_size(ev->groups), 
       dlist_size(ev->groups_done), ev->pending_probes);
 

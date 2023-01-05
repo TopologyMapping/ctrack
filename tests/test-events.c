@@ -102,7 +102,7 @@ void test1() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "20.20.20.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
@@ -241,7 +241,7 @@ void test2() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "20.20.20.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
@@ -358,7 +358,7 @@ void test3() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "21.21.21.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1);
+	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
 
   struct ipath *ipath;
   char dst_str[INET_ADDRSTRLEN];
