@@ -22,9 +22,9 @@
 
 // ---------------- IPaths -------------- //
 struct hop_ipath{
-  uint8_t ttl;
+  uint8_t idx;
   uint8_t flowid;
-  uint8_t ttl_event;
+  uint8_t idx_event;
 };
 
 struct ipath {
@@ -34,11 +34,11 @@ struct ipath {
 };
 
 struct ipath* ipath_create(uint32_t dst);
-void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t ttl,
-    uint8_t flowid, uint8_t ttl_event);
+void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx,
+    uint8_t flowid, uint8_t idx_event);
 int16_t ipath_get_intersection_size(struct ipath*);
-struct hop_ipath* ipath_get_ipath_hop_by_lcz_ttl(struct ipath *ipath, 
-    uint8_t ttl_event);
+struct hop_ipath* ipath_get_ipath_hop_by_lcz_hop(struct ipath *ipath, 
+    uint8_t idx_event);
 uint32_t ipath_get_dst(struct ipath *ipath);
 void ipath_destroy(void *data);
 
@@ -63,7 +63,7 @@ void group_destroy(void *data);
 
 // // ---------------- Event -------------- //
 struct hop_lcz {
-  uint8_t ttl;
+  uint8_t idx;
   int probes_sent;
 };
 
@@ -84,7 +84,7 @@ struct event* event_create(uint32_t dst, int *lcz_hops_old,
     uint8_t lcz_size, uint64_t id, struct cyclic *fd);
 void event_add_ipath(struct event *event, struct ipath *ipath);
 void event_pop_ipath_info(struct event *event, uint32_t *dst, 
-    uint8_t *ttl, uint8_t *flowid);
+    uint8_t *idx_ipath, uint8_t *flowid);
 void event_update(struct event *event, uint32_t dst, int status);
 int event_id(struct event *event);
 int event_is_done(struct event *event);
@@ -92,7 +92,7 @@ int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
 void event_inc_remap(struct event *event);
 void event_dec_remap(struct event *event);
-void event_log_ipath(struct event *ev, struct ipath* ipath);
+void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_group(struct event *ev, struct group* group);
 void event_log(struct event *ev, char* time);
 void event_destroy(void *data);

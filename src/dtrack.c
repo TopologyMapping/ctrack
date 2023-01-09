@@ -80,7 +80,7 @@ static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
 
 static void dtrack_detect_routing_event(struct path *oldpath,
 		struct path *newpath, uint32_t dst, struct dtrack *dt,
-		struct probereq * req);
+		char* timestr);
 
 static char * dtrack_ident_str(void);
 
@@ -88,7 +88,8 @@ static void dtrack_overlap_output(struct intersection* intersections,
 		struct path_lczs *pc, void *vt, struct probereq * req, int detection );
 
 static struct event* dtrack_build_routing_event(struct path *oldpath, 
-		uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt);
+		uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt,
+		char *timestr);
 
 static int dtrack_probe_routing_event(struct dtrack *dt);
 
@@ -386,14 +387,14 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 	}
 
 	uint32_t dst;
-	uint8_t ttl, flowid;
-	event_pop_ipath_info(dt->routing_event_curr, &dst, &ttl, &flowid);
+	uint8_t idx, flowid;
+	event_pop_ipath_info(dt->routing_event_curr, &dst, &idx, &flowid);
 	if(dst == UINT32_MAX) return 0;
 
 	dt->pending_probes++;
 
 	char *timestr = dtrack_ident_str();
-	prober_probe(dt->prober, dst, ttl + dt->initial_ttl, 
+	prober_probe(dt->prober, dst, idx + dt->initial_ttl, 
 			flowid, timestr, event_id(dt->routing_event_curr));
 	free(timestr);
 
@@ -543,8 +544,9 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		req = dlist_find_remove(dt->retrace_fifo, req,
 			prober_request_cmp_dst, NULL);
 
-		if(!req && map_find(dt->retrace_all, &dst, NULL)){ 
-			assert(map_find(dt->retrace_curr, &dst, NULL));
+		if(!req){
+			if(map_find(dt->retrace_all, &dst, NULL))
+				assert(map_find(dt->retrace_curr, &dst, NULL));
 		} else {
 			req->routing_event_id = id;
 			dlist_push_left(dt->retrace_fifo, req);
@@ -610,7 +612,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
 		struct path *oldpath_copy = path_create_copy(oldpath);
 		struct path *newpath_copy = path_create_copy(newpath);
-		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt, req);
+		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt, 
+				req->timestr);
 		path_destroy(oldpath_copy);
 		path_destroy(newpath_copy);
 	}
@@ -645,10 +648,10 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		struct path *newpath, uint32_t dst, struct dtrack *dt,
-		struct probereq * req)
+		char *timestr)
 {
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
 	logd(LOG_INFO,"%s: Routing event detection %s\n", __func__, dst_str);
 
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
@@ -658,22 +661,25 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	int num_lczs = path_lczs_num(pl);
 
 	// No changes found (This should not happen according to DTrack paper)
-	if(num_lczs == 0) goto out_no_lcz;
+	if(num_lczs == 0) {
+		logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
+		goto out_no_lcz;
+	}
 
 	// Process each Local Change Zone (LCZ)
 	for(int i=0; i < num_lczs; i++){
-		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, dt);
+		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, 
+			dt, timestr);
 		dlist_push_right(dt->routing_event_fifo, ev);
 	}
 
 	out_no_lcz:
-	logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
 	path_lczs_destroy(pl);
 	return;
 } /* }}} */
 
 struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst, 
-		struct path_lczs *pl, int lcz_id, struct dtrack *dt){
+		struct path_lczs *pl, int lcz_id, struct dtrack *dt, char *timestr){
 
 	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
@@ -682,9 +688,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	struct event *ev = event_create(dst, lcz_hops_old, lcz_len_old, 
 		dt->next_routing_event_id, dt->eventsfd);
 	dt->next_routing_event_id++;
-	char *timestr = dtrack_ident_str();
 	event_log(ev, timestr);
-	free(timestr);
 
 	int num_available_dsts = dt->dstcnt;
 	uint32_t *available_dsts = (uint32_t*)malloc(dt->dstcnt*sizeof(uint32_t));
@@ -701,17 +705,19 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 
 		struct path *random_path = map_find(dt->dst2path, &random_dst, NULL);
 		if((random_dst == dst) || !random_path) continue;
-		// Skip if the destination is already being re-traced
-		if(map_find(dt->retrace_all, &dst, NULL)) continue; 
+		// Skip if the destination is already being re-traced 
 
 		char random_dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 		inet_ntop(AF_INET, &random_dst, random_dst_str, INET_ADDRSTRLEN);
 
-		uint8_t candidate_ttl = 0;
+		uint8_t candidate_idx = 0;
 		uint8_t candidate_flowid = 0;
 
 		struct ipath *ipath = ipath_create(random_dst);
 		for(int i = 1; i < lcz_len_old; i++) { // i=1 skips branch
+
+			logd(LOG_INFO,"%s: lcz hop dst=%s i=%d size=%d\n",
+					__func__, random_dst_str, i, lcz_len_old);
 
 			// Skips join if the size of LCZ did not change
 			if(lcz_len_new == lcz_len_old && i == lcz_len_old-1)
@@ -730,18 +736,24 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 
 			struct iface *iface = iface_ip(random_path, intersect_ip);
 			candidate_flowid = iface_random_flowid(iface);
-			candidate_ttl = iface_ttl(iface);
-			ipath_add_hop_to_ipath(ipath, candidate_ttl, candidate_flowid, lcz_ttl);
+			candidate_idx = iface_ttl(iface);
+			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid, lcz_ttl);
 
 			logd(LOG_INFO,"%s: intersecting path dst=%s ttl=%d\n",
-					__func__, random_dst_str, candidate_ttl + dt->initial_ttl);
+					__func__, random_dst_str, candidate_idx + dt->initial_ttl);
 		}
 		if(ipath_get_intersection_size(ipath) == 0){
 			ipath_destroy(ipath);
 			continue;
 		}
+		
+		if(map_find(dt->retrace_all, &random_dst, NULL)){
+			event_log_ipath(ev, ipath, 1);
+			ipath_destroy(ipath);
+			continue;
+		}
+		event_log_ipath(ev, ipath, 0);
 		event_add_ipath(ev, ipath);
-		event_log_ipath(ev, ipath);
 	}
 	free(available_dsts);
 	return ev;
@@ -750,8 +762,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 		uint32_t dst, uint8_t ttl, const char *timestr)
 {
-	/* A retrace request came from remap (probe_remap_cb) already has dt->mutex
-		locked. We need to test to avoid deadlock and lock the proper mutex.*/
+
 	pthread_mutex_lock(&dt->mutex);
 
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;

@@ -55,18 +55,18 @@ void test0() /* {{{ */
 
   ipath = group_pop_ipath(group);
   if(ipath_get_intersection_size(ipath) != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  struct hop_ipath* hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 4);
-  if(hi->ttl != 3 && hi->flowid != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 5);
-  if(hi->ttl != 4 && hi->flowid != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  struct hop_ipath* hi = ipath_get_ipath_hop_by_lcz_hop(ipath, 4);
+  if(hi->idx != 3 && hi->flowid != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_hop(ipath, 5);
+  if(hi->idx != 4 && hi->flowid != 3) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   ipath_destroy((void*) ipath);
 
   ipath = group_pop_ipath(group);
   if(ipath_get_intersection_size(ipath) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 3);
-  if(hi->ttl != 3 && hi->flowid != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  hi = ipath_get_ipath_hop_by_lcz_ttl(ipath, 4);
-  if(hi->ttl != 4 && hi->flowid != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_hop(ipath, 3);
+  if(hi->idx != 3 && hi->flowid != 4) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  hi = ipath_get_ipath_hop_by_lcz_hop(ipath, 4);
+  if(hi->idx != 4 && hi->flowid != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   ipath_destroy((void*) ipath);   
 
   if(group_size(group) != 0) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
