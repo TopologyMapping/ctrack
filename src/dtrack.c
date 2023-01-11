@@ -541,13 +541,11 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 		// Priorize remappings from routing events
 		struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
-		req = dlist_find_remove(dt->retrace_fifo, req,
-			prober_request_cmp_dst, NULL);
 
-		if(!req){
-			if(map_find(dt->retrace_all, &dst, NULL))
-				assert(map_find(dt->retrace_curr, &dst, NULL));
-		} else {
+		if(req && !map_find(dt->retrace_curr, &dst, NULL)){
+			req = dlist_find_remove(dt->retrace_fifo, req,
+					prober_request_cmp_dst, NULL);
+			assert(req);
 			req->routing_event_id = id;
 			dlist_push_left(dt->retrace_fifo, req);
 			event_inc_remap(dt->routing_event_curr);
@@ -661,10 +659,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	int num_lczs = path_lczs_num(pl);
 
 	// No changes found (This should not happen according to DTrack paper)
-	if(num_lczs == 0) {
-		logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
-		goto out_no_lcz;
-	}
+	if(num_lczs == 0) goto out_no_lcz;
 
 	// Process each Local Change Zone (LCZ)
 	for(int i=0; i < num_lczs; i++){
@@ -674,6 +669,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	}
 
 	out_no_lcz:
+	logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
 	path_lczs_destroy(pl);
 	return;
 } /* }}} */
