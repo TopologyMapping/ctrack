@@ -10,6 +10,7 @@ int group_cmp_int(void *v1, void *v2, void *dummy);
 /* ----------------  Intersecting path functions ----------------- */
 struct ipath* ipath_create(uint32_t dst){ 
   struct ipath *ipath = malloc(sizeof(struct ipath));
+  if(!ipath) return NULL;
   ipath->dst = dst;
   ipath->intersection_size = 0;
   return ipath;
@@ -54,6 +55,7 @@ struct group* group_create(uint8_t intersection_size, uint8_t lcz_size){
   assert(intersection_size <= lcz_size);
 
   struct group *group = malloc(sizeof(struct group));
+  if(!group) return NULL;
 
   group->ipaths = dlist_create();
   group->ipaths_done = dlist_create();
@@ -100,7 +102,17 @@ int group_cmp_int(void *v1, void *v2, void *dummy){
 /* ---------------- Event functions ----------------- */
 struct event* event_create(uint32_t dst, int *lcz_hops_old,
     uint8_t lcz_size, uint64_t id, struct cyclic *fd){
+  
+  assert(lcz_size > 0);
+  
+  if(lcz_size >= MAX_LCZ_HOPS){
+    lcz_size = MAX_LCZ_HOPS;
+    event_log_error(fd, "lcz_size limit!");
+  }
+
   struct event* event = malloc(sizeof(struct event));
+  if(!event) return NULL;
+
   event->groups = dlist_create();
   event->groups_done = dlist_create();
   event->dst2group = map_create(map_cmp_uint32, NULL, NULL);
@@ -127,6 +139,10 @@ void event_add_ipath(struct event *event, struct ipath *ipath){
 
   if(!group){
     group = group_create(ipath->intersection_size, event->lcz_size);
+    if(!group) {
+      event_log_error(event->fd, "malloc problem for group!");
+      return;
+    }
     dlist_push_right(event->groups, group);
   }
 
@@ -168,12 +184,11 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *idx_ipath
     dlist_push_right(best_group->ipaths_done, ipath);
     hi = NULL;
     for(int i=0; i < event->lcz_size; i++){ // i=1 skips branch
-      if(event->hops_lcz[i].probes_sent < MAX_PROBES_PER_HOP){
-        hi = ipath_get_ipath_hop_by_lcz_hop(ipath, event->hops_lcz[i].idx);
-        if(hi){ // Found a candidate
-          event->hops_lcz[i].probes_sent++;
-          break;
-        }
+      if(event->hops_lcz[i].probes_sent >= MAX_PROBES_PER_HOP) break; 
+      hi = ipath_get_ipath_hop_by_lcz_hop(ipath, event->hops_lcz[i].idx);
+      if(hi){ // Found a candidate
+        event->hops_lcz[i].probes_sent++;
+        break;
       }
     }
   } while(!hi && group_size(best_group));
@@ -249,24 +264,24 @@ void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ipath->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
 
-  char outstr[400] = "";
-  char tempstr[200];
+  char outstr[MAX_CHAR_LOG_LINE], tempstr[MAX_CHAR_LOG_LINE];
+  outstr[0] = '\0'; 
+
   if(is_queued)
-    sprintf(tempstr, "ipath Q eventid=%" PRIu64 " intersection_size=%d dst=%s ",
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=Q eventid=%" PRIu64 " intersection_size=%d dst=%s", 
         ev->id, ipath->intersection_size, addr);
   else
-    sprintf(tempstr, "ipath A eventid=%" PRIu64 " intersection_size=%d dst=%s ",
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=A eventid=%" PRIu64 " intersection_size=%d dst=%s",
         ev->id, ipath->intersection_size, addr);
-
-  strcat(outstr, tempstr);
 
   for(int i=0; i < ipath->intersection_size; i++){
     struct hop_ipath *hi = &ipath->hops_ipath[i];
-    sprintf(tempstr,  "idx=%d|flowid=%d|idxev=%d ", hi->idx, hi->flowid,
-        hi->idx_event);
-    strcat(outstr, tempstr);
+    snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s hop=%d|flowid=%d|hopev=%d", 
+        outstr, hi->idx, hi->flowid, hi->idx_event);
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);   
   }
-  strcat(outstr, "\n");
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s\n", outstr);
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   cyc_printf(ev->fd, outstr);
 }
 
@@ -291,22 +306,27 @@ void event_log(struct event *ev, char* time){
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
 
-  char outstr[400] = "";
-  char tempstr[200];
-  sprintf(tempstr, "event eventid=%" PRIu64 " lcz_size=%d dst=%s time=%s "
-      "groups=%d groups_done=%d pending_probes=%d ",
-      ev->id, ev->lcz_size, addr, time, dlist_size(ev->groups), 
-      dlist_size(ev->groups_done), ev->pending_probes);
+  char outstr[MAX_CHAR_LOG_LINE], tempstr[MAX_CHAR_LOG_LINE];
+  outstr[0] = '\0'; 
 
-  strcat(outstr, tempstr);
+  sprintf(outstr, "event eventid=%" PRIu64 " lcz_size=%d dst=%s time=%s "
+      "num_groups=%d pending_probes=%d", ev->id, ev->lcz_size, addr, time, 
+      dlist_size(ev->groups) + dlist_size(ev->groups_done), ev->pending_probes);
 
   for(int i=0; i < ev->lcz_size; i++){
     struct hop_lcz *hl = &ev->hops_lcz[i];
-    sprintf(tempstr,  "idx=%d ", hl->idx);
-    strcat(outstr, tempstr);
+    snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s hop=%d", outstr, hl->idx);
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   }
-  strcat(outstr, "\n");
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s\n", outstr);
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   cyc_printf(ev->fd, outstr);
+}
+
+void event_log_error(struct cyclic *fd, char *error){
+  char outstr[MAX_CHAR_LOG_LINE];
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "error %s", error);
+  cyc_printf(fd, outstr);
 }
 
 void event_destroy(void *data){

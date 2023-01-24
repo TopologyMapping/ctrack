@@ -26,12 +26,6 @@
 
 #define NO_ROUTING_EVENT 0
 
-#define OVERLAP_MAX_HOPS 50
-#define OVERLAP_BUDGET_CHARGE 10
-#define OVERLAP_MAX_CHARGE 5
-#define REFRESH_OVERLAP_INTERVAL 21600
-#define DTRACK_MAX_PROBES_PER_LCZHOP 64
-#define MAX_NUM_CHAR_IP_ADDRESS 15
 #define DEFAULT_FLOWID 1
 
 
@@ -178,7 +172,6 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->routing_event_fifo = dlist_create();
 	if(!dt->routing_event_fifo) goto out_routing_event;
 
-	/* overlap log */
 	dt->eventsfd = NULL;
 	if(opts->output_dir && opts->routing_event_module) {
 		char *pfx = malloc(strlen(opts->output_dir) + 20);
@@ -314,6 +307,11 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	if(pthread_mutex_lock(&dt->mutex)) goto out;
 	while(!(dt->flags & DTRACK_FLAG_STOP)) {
+
+		char *timestr;
+		timestr = dtrack_ident_str();
+		logd(LOG_INFO,"%s: %s\n", __func__, timestr);
+		free(timestr);
 		
 		/* dtrack_probe_routing_event returns 1 when it sends
 			a probe to an event and 0 when:
@@ -328,6 +326,8 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 			continue;
 		}
 
+		logd(LOG_INFO, "%s: detection probe\n",	__func__);
+
 		/* When dtrack_probe_routing_event returns 0, we send
 			a dtrack probe to find change. First, we select a
 			dst to probe.*/
@@ -336,6 +336,7 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 		/* If all destinations are in retrace_all, there is no
 			dst to probe, so we call dtrack_sleep! */
 		if(map_count(dt->retrace_all) == dt->dstcnt) {
+			logd(LOG_INFO, "%s: all destinations queued\n",	__func__);
 			dtrack_sleep(dt);
 			continue;
 		}
@@ -373,7 +374,12 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 int dtrack_probe_routing_event(struct dtrack *dt){
 
 	/* Verifies if the current event finished */
+	logd(LOG_INFO, "%s: probing routing event (num_events=%d)\n", __func__,
+		dlist_size(dt->routing_event_fifo));
+	
 	if(dt->routing_event_curr && event_is_done(dt->routing_event_curr)){
+		logd(LOG_INFO, "%s: routing event (id=%d) is done\n",	__func__,
+			event_id(dt->routing_event_curr));
 		char *timestr = dtrack_ident_str();
 		event_log(dt->routing_event_curr, timestr);
 		free(timestr);
@@ -383,21 +389,30 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 
 	if(!dt->routing_event_curr) {
 		dt->routing_event_curr = dlist_pop_left(dt->routing_event_fifo);
+		if(!dt->routing_event_curr) assert(dlist_size(dt->routing_event_fifo) == 0);
 		return 0;
 	}
 
 	uint32_t dst;
 	uint8_t idx, flowid;
 	event_pop_ipath_info(dt->routing_event_curr, &dst, &idx, &flowid);
-	if(dst == UINT32_MAX) return 0;
+	
+	if(dst == UINT32_MAX) {
+		logd(LOG_INFO, "%s: no group available yet (id=%d)\n",	__func__,
+			event_id(dt->routing_event_curr));
+		return 0;
+	}
 
 	dt->pending_probes++;
 
+	logd(LOG_INFO, "%s: sending verification probe (id=%d)\n",	__func__,
+		event_id(dt->routing_event_curr));
+		
 	char *timestr = dtrack_ident_str();
 	prober_probe(dt->prober, dst, idx + dt->initial_ttl, 
 			flowid, timestr, event_id(dt->routing_event_curr));
 	free(timestr);
-
+	
 	return 1;
 }
 
@@ -516,6 +531,9 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	ttl -= dt->initial_ttl; /* arrays start counting from zero, routers at 1 */
 
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(dst), dst_str, INET_ADDRSTRLEN);
+
 	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
 
@@ -535,32 +553,46 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	dt->pending_probes--;
 
-	if(id != NO_ROUTING_EVENT){
-		assert(id == event_id(dt->routing_event_curr));
-		event_update(dt->routing_event_curr, dst, status);
-
-		// Priorize remappings from routing events
-		struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
-
-		if(req && !map_find(dt->retrace_curr, &dst, NULL)){
-			req = dlist_find_remove(dt->retrace_fifo, req,
-					prober_request_cmp_dst, NULL);
-			assert(req);
-			req->routing_event_id = id;
-			dlist_push_left(dt->retrace_fifo, req);
-			event_inc_remap(dt->routing_event_curr);
-		}
+	/* It is not a verification probe. */
+	if(id == NO_ROUTING_EVENT){
+		logd(LOG_INFO, "%s: detection probe %s\n",	__func__, dst_str);
+		pthread_mutex_unlock(&dt->mutex);
+		return;
 	}
 
-	logd(LOG_INFO, "%s: unlocking\n", __func__);
-	pthread_mutex_unlock(&dt->mutex);
+	/* Routing events are sequential, thus all probes must return 
+		before DTrack go to the next routing event.	*/
+	assert(id == event_id(dt->routing_event_curr));	
+	event_update(dt->routing_event_curr, dst, status);
 
+	/* Verification probe did not find any changes. */
+	if(status == DTRACK_PROBE_STATUS_MATCH) {
+		logd(LOG_INFO, "%s: no change verified for dst %s\n",	__func__, dst_str);
+		pthread_mutex_unlock(&dt->mutex);
+		return;		
+	}
+	logd(LOG_INFO, "%s: change verified for dst %s\n",	__func__, dst_str);
+
+	/* Priorize remappings from routing events */
+	struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
+	if(req && !map_find(dt->retrace_curr, &dst, NULL)){
+		req = dlist_find_remove(dt->retrace_fifo, req,
+				prober_request_cmp_dst, NULL);
+		assert(req);
+		req->routing_event_id = id;
+		dlist_push_left(dt->retrace_fifo, req);
+		event_inc_remap(dt->routing_event_curr);
+	}
+
+	pthread_mutex_unlock(&dt->mutex);
 	return;
 
 	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
 	out_nopath:
 	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
 	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
+	pthread_mutex_unlock(&dt->mutex);
+	return;
 } /* }}} */
 
 
@@ -593,7 +625,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 			(tool != PROBER_REMAP_SCAMPER)) goto out;
 
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
-	   inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
+	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
 
@@ -602,6 +634,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	// If path is from routing event, decrement the number of pending remappings
 	// in the event
 	if(req->routing_event_id != NO_ROUTING_EVENT){
+		logd(LOG_INFO, "%s: remapping from verification %s\n",	__func__, dst_str);
 		assert(req->routing_event_id == event_id(dt->routing_event_curr));
 		event_dec_remap(dt->routing_event_curr);
 	}
@@ -646,32 +679,46 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		struct path *newpath, uint32_t dst, struct dtrack *dt,
-		char *timestr)
+		char *timestr_ev)
 {
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
-	logd(LOG_INFO,"%s: Routing event detection %s\n", __func__, dst_str);
+
+	char *timestr;
+	timestr = dtrack_ident_str();
+	logd(LOG_INFO,"%s: Routing event detection start %s (%s)\n", __func__, 
+		dst_str, timestr);
+	free(timestr);
 
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
 		PATH_DIFF_FLAG_FILL_MISSING ;
 
 	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
-	int num_lczs = path_lczs_num(pl);
+	if(!pl){
+		logd(LOG_INFO,"%s: memory error for path_lczs %s\n", __func__, dst_str);
+		return;
+	}
 
+	int num_lczs = path_lczs_num(pl);
 	// No changes found (This should not happen according to DTrack paper)
-	if(num_lczs == 0) goto out_no_lcz;
+	if(num_lczs == 0) {
+		logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
+		path_lczs_destroy(pl);
+		return;
+	}
 
 	// Process each Local Change Zone (LCZ)
 	for(int i=0; i < num_lczs; i++){
 		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, 
-			dt, timestr);
+			dt, timestr_ev);
 		dlist_push_right(dt->routing_event_fifo, ev);
 	}
 
-	out_no_lcz:
-	logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
+	timestr = dtrack_ident_str();
+	logd(LOG_INFO,"%s: Routing event detection finished %s (%s)\n", __func__, 
+		dst_str, timestr);
+	free(timestr);
 	path_lczs_destroy(pl);
-	return;
 } /* }}} */
 
 struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst, 
@@ -683,6 +730,11 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 
 	struct event *ev = event_create(dst, lcz_hops_old, lcz_len_old, 
 		dt->next_routing_event_id, dt->eventsfd);
+	if(!ev){
+		event_log_error(dt->eventsfd, "error malloc problem for event!");
+		return NULL;
+	} 
+
 	dt->next_routing_event_id++;
 	event_log(ev, timestr);
 
@@ -710,10 +762,12 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		uint8_t candidate_flowid = 0;
 
 		struct ipath *ipath = ipath_create(random_dst);
-		for(int i = 1; i < lcz_len_old; i++) { // i=1 skips branch
+		if(!ipath){
+			event_log_error(dt->eventsfd, "malloc problem for ipath!");
+			return NULL;
+		} 
 
-			logd(LOG_INFO,"%s: lcz hop dst=%s i=%d size=%d\n",
-					__func__, random_dst_str, i, lcz_len_old);
+		for(int i = 1; i < lcz_len_old; i++) { // i=1 skips branch
 
 			// Skips join if the size of LCZ did not change
 			if(lcz_len_new == lcz_len_old && i == lcz_len_old-1)
@@ -734,10 +788,8 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			candidate_flowid = iface_random_flowid(iface);
 			candidate_idx = iface_ttl(iface);
 			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid, lcz_ttl);
-
-			logd(LOG_INFO,"%s: intersecting path dst=%s ttl=%d\n",
-					__func__, random_dst_str, candidate_idx + dt->initial_ttl);
 		}
+
 		if(ipath_get_intersection_size(ipath) == 0){
 			ipath_destroy(ipath);
 			continue;

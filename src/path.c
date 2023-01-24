@@ -278,7 +278,9 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, /* {{{ */
 	/* Initialize struct that stores changes in p1. */
 	struct path_lczs *pl = (struct path_lczs*)
 		malloc(sizeof(struct path_lczs));
+	if(!pl) return NULL;
 	pl->lczs = (struct lcz*)malloc(MAX_LCZS*sizeof(struct lcz));
+	if(!pl->lczs) return NULL;
 	pl->num_lczs = 0;
 
 	int i1, i2;

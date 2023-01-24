@@ -199,11 +199,6 @@ void test1() /* {{{ */
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.6", &dst); 
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
-
-  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
-  inet_pton(AF_INET, "20.20.20.7", &dst); 
-  if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   if(event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
   if(!event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);

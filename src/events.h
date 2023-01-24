@@ -16,6 +16,7 @@
 #define MAX_PROBES_PER_HOP 30
 #define MAX_UNSUCC_PROBES_SEQ 3
 #define MIN_PROBES_SENT_PER_GROUP 3
+#define MAX_CHAR_LOG_LINE 2048
 
 #define PROBE_FOUND_CHANGE 1
 #define PROBE_FOUND_NOCHANGE 0
@@ -95,6 +96,7 @@ void event_dec_remap(struct event *event);
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_group(struct event *ev, struct group* group);
 void event_log(struct event *ev, char* time);
+void event_log_error(struct cyclic *fd, char *error);
 void event_destroy(void *data);
 
 #endif
