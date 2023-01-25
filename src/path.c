@@ -94,7 +94,6 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h);
 static struct pathhop * pathhop_create_str(const char *cbuf,
 		struct timespec tstamp, int ttl);
 static void pathhop_destroy(struct pathhop *h);
-static char * pathhop_tostr(const struct pathhop *h);
 static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
 static int pathhop_eq(const struct pathhop *h1,
 		const struct pathhop *h2, uint32_t flags);
@@ -720,7 +719,7 @@ static void pathhop_destroy(struct pathhop *h) /* {{{ */
 	free(h);
 } /* }}} */
 
-static char * pathhop_tostr(const struct pathhop *h) /* {{{ */
+char * pathhop_tostr(const struct pathhop *h) /* {{{ */
 {
 	char *buf;
 	int i, bufsz;

@@ -695,7 +695,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 
 	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
 	if(!pl){
-		logd(LOG_INFO,"%s: memory error for path_lczs %s\n", __func__, dst_str);
+		logd(LOG_INFO,"%s: Memory error for path_lczs %s\n", __func__, dst_str);
 		return;
 	}
 
@@ -722,21 +722,20 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 } /* }}} */
 
 struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst, 
-		struct path_lczs *pl, int lcz_id, struct dtrack *dt, char *timestr){
+		struct path_lczs *pl, int lcz_id, struct dtrack *dt, char *timestr_ev){
 
 	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
 
-	struct event *ev = event_create(dst, lcz_hops_old, lcz_len_old, 
-		dt->next_routing_event_id, dt->eventsfd);
-	if(!ev){
-		event_log_error(dt->eventsfd, "error malloc problem for event!");
-		return NULL;
-	} 
-
+	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old, 
+		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
+	if(!ev) return NULL;
 	dt->next_routing_event_id++;
+	
+	char *timestr = dtrack_ident_str();
 	event_log(ev, timestr);
+	free(timestr);
 
 	int num_available_dsts = dt->dstcnt;
 	uint32_t *available_dsts = (uint32_t*)malloc(dt->dstcnt*sizeof(uint32_t));
@@ -762,10 +761,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		uint8_t candidate_flowid = 0;
 
 		struct ipath *ipath = ipath_create(random_dst);
-		if(!ipath){
-			event_log_error(dt->eventsfd, "malloc problem for ipath!");
-			return NULL;
-		} 
+		if(!ipath) return NULL;
 
 		for(int i = 1; i < lcz_len_old; i++) { // i=1 skips branch
 
@@ -787,7 +783,8 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			struct iface *iface = iface_ip(random_path, intersect_ip);
 			candidate_flowid = iface_random_flowid(iface);
 			candidate_idx = iface_ttl(iface);
-			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid, lcz_ttl);
+			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid, 
+				lcz_ttl, intersect_ip);
 		}
 
 		if(ipath_get_intersection_size(ipath) == 0){
@@ -796,11 +793,11 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		}
 		
 		if(map_find(dt->retrace_all, &random_dst, NULL)){
-			event_log_ipath(ev, ipath, 1);
+			event_log_ipath(ev, ipath, IPATH_ALREADY_QUEUED);
 			ipath_destroy(ipath);
 			continue;
 		}
-		event_log_ipath(ev, ipath, 0);
+		event_log_ipath(ev, ipath, IPATH_NOT_QUEUED);
 		event_add_ipath(ev, ipath);
 	}
 	free(available_dsts);

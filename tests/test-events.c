@@ -40,15 +40,15 @@ void test0() /* {{{ */
 
   inet_pton(AF_INET, "1.1.1.1", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 2, 2, 3);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 4);
-  ipath_add_hop_to_ipath(ipath, 4, 3, 5);
+  ipath_add_hop_to_ipath(ipath, 2, 2, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 4, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 3, 5, 0);
   group_add_ipath(group, ipath);
 
   inet_pton(AF_INET, "1.1.1.2", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 3, 4, 3);
-  ipath_add_hop_to_ipath(ipath, 4, 5, 4);
+  ipath_add_hop_to_ipath(ipath, 3, 4, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 5, 4, 0);
   group_add_ipath(group, ipath);
 
   if(group_size(group) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
@@ -102,63 +102,64 @@ void test1() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "20.20.20.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
+	struct event *ev =  event_create(p1, dst, lcz_hops_old, 
+      lcz_len_old, 1, "20221010010101", NULL);
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.3", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.4", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.5", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.6", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.7", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.8", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.9", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
   event_add_ipath(ev, ipath);
 
   uint32_t dst_pop;
@@ -236,63 +237,64 @@ void test2() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "20.20.20.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
+	struct event *ev =  event_create(p1, dst, lcz_hops_old, 
+      lcz_len_old, 1, "20221010010101", NULL);
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.3", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.4", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.5", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.6", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.7", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.8", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
   event_add_ipath(ev, ipath);
 
   inet_pton(AF_INET, "20.20.20.9", &dst); 
   ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4);
+  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
+  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
+  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
   event_add_ipath(ev, ipath);
 
   uint32_t dst_pop;
@@ -353,7 +355,8 @@ void test3() /* {{{ */
 
   uint32_t dst;
   inet_pton(AF_INET, "21.21.21.1", &dst);
-	struct event *ev =  event_create(dst, lcz_hops_old, lcz_len_old, 1, NULL);
+	struct event *ev =  event_create(p1, dst, lcz_hops_old, 
+      lcz_len_old, 1, "20221010010101", NULL);
 
   struct ipath *ipath;
   char dst_str[INET_ADDRSTRLEN];
@@ -361,7 +364,7 @@ void test3() /* {{{ */
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
     ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 1, 1, 1);
+    ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
     event_add_ipath(ev, ipath);
   }
 

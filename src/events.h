@@ -20,12 +20,15 @@
 
 #define PROBE_FOUND_CHANGE 1
 #define PROBE_FOUND_NOCHANGE 0
+#define IPATH_ALREADY_QUEUED 1
+#define IPATH_NOT_QUEUED 0
 
 // ---------------- IPaths -------------- //
 struct hop_ipath{
   uint8_t idx;
   uint8_t flowid;
   uint8_t idx_event;
+  uint32_t ip;
 };
 
 struct ipath {
@@ -36,7 +39,7 @@ struct ipath {
 
 struct ipath* ipath_create(uint32_t dst);
 void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx,
-    uint8_t flowid, uint8_t idx_event);
+    uint8_t flowid, uint8_t idx_event, uint32_t intersect_ip);
 int16_t ipath_get_intersection_size(struct ipath*);
 struct hop_ipath* ipath_get_ipath_hop_by_lcz_hop(struct ipath *ipath, 
     uint8_t idx_event);
@@ -66,6 +69,7 @@ void group_destroy(void *data);
 struct hop_lcz {
   uint8_t idx;
   int probes_sent;
+  char *hopstr;
 };
 
 struct event {
@@ -79,10 +83,12 @@ struct event {
   int pending_remaps;
   struct hop_lcz hops_lcz[MAX_LCZ_HOPS];
   struct cyclic *fd;
+  char *path_enq_time;
 };
 
-struct event* event_create(uint32_t dst, int *lcz_hops_old,
-    uint8_t lcz_size, uint64_t id, struct cyclic *fd);
+struct event* event_create(struct path *lcz_path, uint32_t dst, 
+    int *lcz_hops_old, uint8_t lcz_size, uint64_t id, char *path_enq_time, 
+    struct cyclic *fd);
 void event_add_ipath(struct event *event, struct ipath *ipath);
 void event_pop_ipath_info(struct event *event, uint32_t *dst, 
     uint8_t *idx_ipath, uint8_t *flowid);
