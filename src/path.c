@@ -95,6 +95,7 @@ static struct pathhop * pathhop_create_str(const char *cbuf,
 		struct timespec tstamp, int ttl);
 static void pathhop_destroy(struct pathhop *h);
 static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
+static char * pathhop_tostr(const struct pathhop *h);
 static int pathhop_eq(const struct pathhop *h1,
 		const struct pathhop *h2, uint32_t flags);
 static void pathhop_dst_first(struct pathhop *h, uint32_t dst);
@@ -719,7 +720,7 @@ static void pathhop_destroy(struct pathhop *h) /* {{{ */
 	free(h);
 } /* }}} */
 
-char * pathhop_tostr(const struct pathhop *h) /* {{{ */
+static char * pathhop_tostr(const struct pathhop *h) /* {{{ */
 {
 	char *buf;
 	int i, bufsz;
@@ -735,6 +736,39 @@ char * pathhop_tostr(const struct pathhop *h) /* {{{ */
 		strncat(buf, istr, bufsz);
 		bufsz -= strlen(istr);
 		free(istr);
+		if(bufsz <= 0) goto out_bufsz;
+		strncat(buf, ";", bufsz);
+		bufsz -= 1;
+		if(bufsz <= 0) goto out_bufsz;
+	}
+
+	if(strlen(buf) > 0) {
+		assert(*(strchr(buf, '\0') - 1) == ';');
+		*(strchr(buf, '\0') - 1) = '\0'; /* rm trailing semicolon */
+	}
+	return buf;
+
+	out_bufsz:
+	logd(LOG_WARN, "%s:%d: bufsz == 0.\n", __FILE__, __LINE__);
+	sprintf(buf, "255.255.255.255:0:0.00,0.00,0.00,0.00:");
+	return buf;
+} /* }}} */
+
+char * pathhop_tostr_short(const struct pathhop *h) /* {{{ */
+{
+	char *buf, istr[INET_ADDRSTRLEN];
+	int i, bufsz;
+
+	buf = malloc(PATH_STR_BUF);
+	if(!buf) logea(__FILE__, __LINE__, NULL);
+	buf[0] = '\0';
+	bufsz = PATH_STR_BUF - 1;
+
+	for(i = 0; i < h->nifaces; i++) {
+		inet_ntop(AF_INET, &h->ifaces[i]->ip, istr, INET_ADDRSTRLEN);
+		if(!istr) break;
+		strncat(buf, istr, bufsz);
+		bufsz -= strlen(istr);
 		if(bufsz <= 0) goto out_bufsz;
 		strncat(buf, ";", bufsz);
 		bufsz -= 1;

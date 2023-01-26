@@ -85,7 +85,7 @@ void pathdb_alias(struct pathdb *db, struct path *p);
 int pathdb_naliases(struct pathdb *db, uint32_t dst);
 int path_length(const struct path *path);
 int pathhop_star(const struct pathhop *h);
-char * pathhop_tostr(const struct pathhop *h);
+char * pathhop_tostr_short(const struct pathhop *h);
 
 /* return the iface with the lowest time stamp. */
 struct iface* pathhop_iffmin(struct pathhop *);

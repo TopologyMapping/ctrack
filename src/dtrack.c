@@ -78,14 +78,12 @@ static void dtrack_detect_routing_event(struct path *oldpath,
 
 static char * dtrack_ident_str(void);
 
-static void dtrack_overlap_output(struct intersection* intersections,
-		struct path_lczs *pc, void *vt, struct probereq * req, int detection );
-
 static struct event* dtrack_build_routing_event(struct path *oldpath, 
 		uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt,
 		char *timestr);
 
 static int dtrack_probe_routing_event(struct dtrack *dt);
+void dtrack_check_events(struct dtrack *dt, uint32_t dst);
 
 static uint32_t* uint32dup(uint32_t uint32);
 
@@ -169,8 +167,10 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	/* Routing events */
 	dt->routing_event_curr = NULL;
 	dt->next_routing_event_id = 1;
-	dt->routing_event_fifo = dlist_create();
-	if(!dt->routing_event_fifo) goto out_routing_event;
+	dt->routing_event_waiting = dlist_create();
+	if(!dt->routing_event_waiting) goto out_routing_event_w;
+	dt->routing_event_remapping = dlist_create();
+	if(!dt->routing_event_remapping) goto out_routing_event_r;
 
 	dt->eventsfd = NULL;
 	if(opts->output_dir && opts->routing_event_module) {
@@ -232,6 +232,12 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(dt->newpath_post) free(dt->newpath_post);
 	rmpcost_destroy(dt->rmpcost);
+	out_routing_event_r:
+	loge(LOG_DEBUG, __FILE__, __LINE__);
+	dlist_destroy(dt->routing_event_waiting, NULL);
+	out_routing_event_w:
+	loge(LOG_DEBUG, __FILE__, __LINE__);
+	dlist_destroy(dt->routing_event_remapping, NULL);	
 	out_seq:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	seq_destroy(dt->seq);
@@ -259,9 +265,6 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	out_retrace_all:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	map_destroy(dt->retrace_all, NULL);
-	out_routing_event:
-	loge(LOG_DEBUG, __FILE__, __LINE__);
-	dlist_destroy(dt->routing_event_fifo, NULL);	
 	out:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	free(dt->dstlist);
@@ -375,21 +378,27 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 
 	/* Verifies if the current event finished */
 	logd(LOG_INFO, "%s: probing routing event (num_events=%d)\n", __func__,
-		dlist_size(dt->routing_event_fifo));
+		dlist_size(dt->routing_event_waiting));
 	
-	if(dt->routing_event_curr && event_is_done(dt->routing_event_curr)){
+	if(dt->routing_event_curr && event_is_verified(dt->routing_event_curr)){
 		logd(LOG_INFO, "%s: routing event (id=%d) is done\n",	__func__,
 			event_id(dt->routing_event_curr));
 		char *timestr = dtrack_ident_str();
-		event_log(dt->routing_event_curr, timestr);
+		if(event_is_pending_remap(dt->routing_event_curr)){
+			event_log(dt->routing_event_curr, timestr);
+			dlist_push_right(dt->routing_event_remapping, 
+				dt->routing_event_curr);
+		} else {
+			event_log_end(dt->routing_event_curr, timestr);
+			event_destroy(dt->routing_event_curr);
+		}
 		free(timestr);
-		event_destroy(dt->routing_event_curr);
 		dt->routing_event_curr = NULL;
 	}
 
 	if(!dt->routing_event_curr) {
-		dt->routing_event_curr = dlist_pop_left(dt->routing_event_fifo);
-		if(!dt->routing_event_curr) assert(dlist_size(dt->routing_event_fifo) == 0);
+		dt->routing_event_curr = dlist_pop_left(dt->routing_event_waiting);
+		if(!dt->routing_event_curr) assert(dlist_size(dt->routing_event_waiting) == 0);
 		return 0;
 	}
 
@@ -575,13 +584,15 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	/* Priorize remappings from routing events */
 	struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
-	if(req && !map_find(dt->retrace_curr, &dst, NULL)){
+	assert(req);
+	event_add_remap(dt->routing_event_curr, req->dst);
+
+	if(!map_find(dt->retrace_curr, &dst, NULL)){
 		req = dlist_find_remove(dt->retrace_fifo, req,
 				prober_request_cmp_dst, NULL);
-		assert(req);
+		assert(req && status == DTRACK_PROBE_STATUS_CHANGE);
 		req->routing_event_id = id;
 		dlist_push_left(dt->retrace_fifo, req);
-		event_inc_remap(dt->routing_event_curr);
 	}
 
 	pthread_mutex_unlock(&dt->mutex);
@@ -594,7 +605,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 } /* }}} */
-
 
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		int nprobes, void *vt)
@@ -631,14 +641,6 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	assert(oldpath || tool == PROBER_REMAP_SCAMPER); /* first run */
 
-	// If path is from routing event, decrement the number of pending remappings
-	// in the event
-	if(req->routing_event_id != NO_ROUTING_EVENT){
-		logd(LOG_INFO, "%s: remapping from verification %s\n",	__func__, dst_str);
-		assert(req->routing_event_id == event_id(dt->routing_event_curr));
-		event_dec_remap(dt->routing_event_curr);
-	}
-
 	// Detect routing event only if the remapping is not from a routing event
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
 		struct path *oldpath_copy = path_create_copy(oldpath);
@@ -648,6 +650,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		path_destroy(oldpath_copy);
 		path_destroy(newpath_copy);
 	}
+	dtrack_check_events(dt, dst);
 
 	if(oldpath) {
 		dtrack_iface_delete(dt, oldpath);
@@ -676,6 +679,22 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 } /* }}} */
+
+void dtrack_check_events(struct dtrack *dt, uint32_t dst){
+	for(int i=0; i < dlist_size(dt->routing_event_remapping); i++){
+		struct event *ev = dlist_get_index(dt->routing_event_remapping, i);
+		event_delete_remap(ev, dst);
+		if(event_is_pending_remap(ev)) continue;
+		ev = dlist_find_remove(dt->routing_event_remapping,
+			&ev->id, event_cmp_int, NULL);
+		char *timestr = dtrack_ident_str();
+		event_log_end(ev, timestr);
+		free(timestr);
+		event_destroy(dt->routing_event_curr);
+	}
+	if(dt->routing_event_curr)
+		event_delete_remap(dt->routing_event_curr, dst);
+}
 
 static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		struct path *newpath, uint32_t dst, struct dtrack *dt,
@@ -711,7 +730,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	for(int i=0; i < num_lczs; i++){
 		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, 
 			dt, timestr_ev);
-		dlist_push_right(dt->routing_event_fifo, ev);
+		dlist_push_right(dt->routing_event_waiting, ev);
 	}
 
 	timestr = dtrack_ident_str();
@@ -734,7 +753,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	dt->next_routing_event_id++;
 	
 	char *timestr = dtrack_ident_str();
-	event_log(ev, timestr);
+	event_log_init(ev, timestr);
 	free(timestr);
 
 	int num_available_dsts = dt->dstcnt;

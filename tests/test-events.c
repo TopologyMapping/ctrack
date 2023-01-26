@@ -4,6 +4,7 @@
 #include <time.h>
 #include <math.h>
 
+#include "../src/prober.h"
 #include "../src/path.h"
 #include "../src/log.h"
 #include "../src/pavl.h"
@@ -162,19 +163,23 @@ void test1() /* {{{ */
   ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
   event_add_ipath(ev, ipath);
 
-  uint32_t dst_pop;
+  uint32_t dst_pop, dst_pop1, dst_pop2;
   uint8_t ttl, flowid;
 
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.8", &dst); 
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  event_add_remap(ev, dst_pop);
+  dst_pop1 = dst_pop;
 
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.9", &dst); 
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
   if(event_num_groups(ev) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_add_remap(ev, dst_pop);
+  dst_pop2 = dst_pop;
 
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.4", &dst); 
@@ -200,9 +205,15 @@ void test1() /* {{{ */
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.6", &dst); 
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  if(event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
-  if(!event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  if(!event_is_pending_remap(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_delete_remap(ev, dst_pop1);
+  if(!event_is_pending_remap(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_delete_remap(ev, dst_pop2);
+  if(event_is_pending_remap(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   path_lczs_destroy(pl);
   event_destroy((void*) ev);
@@ -380,7 +391,7 @@ void test3() /* {{{ */
 
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  if(!event_is_done(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   path_lczs_destroy(pl);
   event_destroy((void*) ev);

@@ -54,7 +54,6 @@ struct dtrack {
 	struct alloc *alloc;
 	struct seq *seq;
 	struct prober *prober;
-	struct prober *remap_prober;
 	struct rmpcost *rmpcost;
 
 	/* output: */
@@ -68,7 +67,8 @@ struct dtrack {
 	pthread_mutex_t mutex;
 
 	/* routing event */
-	struct dlist *routing_event_fifo;
+	struct dlist *routing_event_waiting;
+	struct dlist *routing_event_remapping;
 	struct event *routing_event_curr;
 	uint64_t next_routing_event_id;
 };
@@ -76,12 +76,6 @@ struct dtrack {
 struct ifinfo {
 	int refs;
 	struct timespec tstamp;
-};
-
-struct intersection {
-	int * intersects;
-	int pos; // Next free position
-	int already_queued;
 };
 
 struct dtrack * dtrack_create(struct opts *opts);

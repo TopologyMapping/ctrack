@@ -49,10 +49,10 @@ void ipath_destroy(void *data);
 // ---------------- Group -------------- //
 struct group {
   struct dlist *ipaths;
-  struct dlist *ipaths_done;
+  struct dlist *ipaths_verified;
   uint8_t intersection_size;
   int probes_sent;
-  int probes_succ;
+  int changes_verified;
   int unsucc_probes_since_succ;
   double change_prob;
   int probes_in_transit;
@@ -74,13 +74,14 @@ struct hop_lcz {
 
 struct event {
   struct dlist *groups;
-  struct dlist *groups_done;
+  struct dlist *groups_verified;
   struct pavl_map *dst2group;
+  struct pavl_map *dst2ipath;
+  struct pavl_map *pending_remaps;
   uint8_t lcz_size;
   uint32_t dst;
   uint64_t id;
   int pending_probes;
-  int pending_remaps;
   struct hop_lcz hops_lcz[MAX_LCZ_HOPS];
   struct cyclic *fd;
   char *path_enq_time;
@@ -94,15 +95,19 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst,
     uint8_t *idx_ipath, uint8_t *flowid);
 void event_update(struct event *event, uint32_t dst, int status);
 int event_id(struct event *event);
-int event_is_done(struct event *event);
+int event_is_verified(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
-void event_inc_remap(struct event *event);
-void event_dec_remap(struct event *event);
+void event_add_remap(struct event *event, uint32_t dst);
+void event_delete_remap(struct event *event, uint32_t dst);
+int event_is_pending_remap(struct event *event);
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_group(struct event *ev, struct group* group);
 void event_log(struct event *ev, char* time);
+void event_log_init(struct event *ev, char* time);
+void event_log_end(struct event *ev, char* time);
 void event_log_error(struct cyclic *fd, char *error);
+int event_cmp_int(void *v1, void *v2, void *dummy);
 void event_destroy(void *data);
 
 #endif
