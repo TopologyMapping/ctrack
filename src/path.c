@@ -764,7 +764,9 @@ char * pathhop_tostr_short(const struct pathhop *h) /* {{{ */
 	buf[0] = '\0';
 	bufsz = PATH_STR_BUF - 1;
 
-	for(i = 0; i < h->nifaces; i++) {
+	short nifaces = h->nifaces;
+	if(nifaces > 10) nifaces = 10;
+	for(i = 0; i < nifaces; i++) {
 		inet_ntop(AF_INET, &h->ifaces[i]->ip, istr, INET_ADDRSTRLEN);
 		if(!istr) break;
 		strncat(buf, istr, bufsz);
