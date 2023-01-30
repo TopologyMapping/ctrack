@@ -3,6 +3,7 @@
 
 #define EVENTS_MAX_WAITING_PROBES_PER_GROUP 1
 
+void event_log_remap(struct event *ev, char* time, uint32_t dst_ipath);
 void event_set_group_done(struct event *ev, struct group *group);
 int group_cmp_int(void *v1, void *v2, void *dummy);
 
@@ -259,9 +260,10 @@ void event_add_remap(struct event *event, uint32_t dst){
   map_assert_insert(event->pending_remaps, &(ipath->dst), ipath);
 }
 
-void event_delete_remap(struct event *event, uint32_t dst){
+void event_delete_remap(struct event *event, uint32_t dst, char *time){
   if(!map_find(event->pending_remaps, &dst, NULL)) return;
   map_assert_delete(event->pending_remaps, &dst);
+  event_log_remap(event, time, dst);
 }
 
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
@@ -308,7 +310,7 @@ void event_log_group(struct event *ev, struct group* group){
         num_probes_sent, num_changes_verified, num_nochanges_since_last_change, change_prob);
 }
 
-void event_log(struct event *ev, char* time){
+void event_log_verified(struct event *ev, char* time){
   
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
@@ -318,9 +320,28 @@ void event_log(struct event *ev, char* time){
 
   sprintf(outstr, "event eventid=%" PRIu64 " dst=%s log_time=%s "
       "num_groups=%d num_groups_processed=%d pending_probes=%d "
-      "pending_remaps=%d log_type=normal\n", ev->id, addr, time, 
+      "pending_remaps=%d log_type=dtrack\n", ev->id, addr, time, 
       dlist_size(ev->groups), dlist_size(ev->groups_verified), ev->pending_probes, 
       map_count(ev->pending_remaps));
+
+  cyc_printf(ev->fd, outstr);
+}
+
+void event_log_remap(struct event *ev, char* time, uint32_t dst_ipath){
+  
+	char addr_ev[INET_ADDRSTRLEN];
+  char addr_ipath[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &ev->dst, addr_ev, INET_ADDRSTRLEN)) 
+    addr_ev[0] = '\0';
+  if(!inet_ntop(AF_INET, &dst_ipath, addr_ipath, INET_ADDRSTRLEN)) 
+    addr_ipath[0] = '\0';
+
+  char outstr[MAX_CHAR_LOG_LINE];
+  outstr[0] = '\0'; 
+
+  sprintf(outstr, "event eventid=%" PRIu64 " dst=%s log_time=%s "
+      " ipath_remapped=%s log_type=remap\n", ev->id, addr_ev, time, 
+      addr_ipath);
 
   cyc_printf(ev->fd, outstr);
 }

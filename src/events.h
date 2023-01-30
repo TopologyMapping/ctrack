@@ -99,11 +99,13 @@ int event_is_verified(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
 void event_add_remap(struct event *event, uint32_t dst);
-void event_delete_remap(struct event *event, uint32_t dst);
+void event_delete_remap(struct event *event, uint32_t dst, char *time);
 int event_is_pending_remap(struct event *event);
+
+/*logs*/
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_group(struct event *ev, struct group* group);
-void event_log(struct event *ev, char* time);
+void event_log_verified(struct event *ev, char* time);
 void event_log_init(struct event *ev, char* time);
 void event_log_end(struct event *ev, char* time);
 void event_log_error(struct cyclic *fd, char *error);

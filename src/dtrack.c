@@ -385,7 +385,7 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 			event_id(dt->routing_event_curr));
 		char *timestr = dtrack_ident_str();
 		if(event_is_pending_remap(dt->routing_event_curr)){
-			event_log(dt->routing_event_curr, timestr);
+			event_log_verified(dt->routing_event_curr, timestr);
 			dlist_push_right(dt->routing_event_remapping, 
 				dt->routing_event_curr);
 		} else {
@@ -681,19 +681,19 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 } /* }}} */
 
 void dtrack_check_events(struct dtrack *dt, uint32_t dst){
+	char *timestr = dtrack_ident_str();
 	for(int i=0; i < dlist_size(dt->routing_event_remapping); i++){
 		struct event *ev = dlist_get_index(dt->routing_event_remapping, i);
-		event_delete_remap(ev, dst);
+		event_delete_remap(ev, dst, timestr);
 		if(event_is_pending_remap(ev)) continue;
 		ev = dlist_find_remove(dt->routing_event_remapping,
 			&ev->id, event_cmp_int, NULL);
-		char *timestr = dtrack_ident_str();
 		event_log_end(ev, timestr);
-		free(timestr);
 		event_destroy(ev);
 	}
 	if(dt->routing_event_curr)
-		event_delete_remap(dt->routing_event_curr, dst);
+		event_delete_remap(dt->routing_event_curr, dst, timestr);
+	free(timestr);
 }
 
 static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
