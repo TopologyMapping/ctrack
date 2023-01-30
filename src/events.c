@@ -358,9 +358,9 @@ void event_log_end(struct event *ev, char* time){
   outstr[0] = '\0'; 
 
   sprintf(outstr, "event eventid=%" PRIu64 " dst=%s log_time=%s "
-      "num_groups_processed=%d pending_probes=%d pending_remaps=%d"
+      "num_groups_processed=%d pending_probes=%d pending_remaps=%d "
       "num_ipaths=%d log_type=end", 
-      ev->id, ev->lcz_size, addr, time, ev->path_enq_time, dlist_size(ev->groups_verified), 
+      ev->id, addr, time, dlist_size(ev->groups_verified), 
       ev->pending_probes, map_count(ev->pending_remaps), map_count(ev->dst2ipath));
 
   for(int i=0; i < ev->lcz_size; i++){

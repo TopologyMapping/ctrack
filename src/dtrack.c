@@ -690,7 +690,7 @@ void dtrack_check_events(struct dtrack *dt, uint32_t dst){
 		char *timestr = dtrack_ident_str();
 		event_log_end(ev, timestr);
 		free(timestr);
-		event_destroy(dt->routing_event_curr);
+		event_destroy(ev);
 	}
 	if(dt->routing_event_curr)
 		event_delete_remap(dt->routing_event_curr, dst);

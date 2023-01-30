@@ -154,24 +154,27 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	logd(LOG_INFO, "%s starting remap\n", __func__);
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
-	const int CMDLINE_LEN = 24000;
-	char *fmt;
 	for(int i = 0; i < PROBER_MAX_SCAMPER_TRIES; i++) {
 		int status = system(data->cmdline);
+		if((status == -1) || (!WIFEXITED(status)) ||
+		 		(WEXITSTATUS(status) != EXIT_SUCCESS)) {
+		 	unlink(data->outfile);	
+		 	continue;
+		}
 		
-		fmt = "cat %s.warts | sc_warts2json | sc_wartslb2dtrack > %s";
-		int chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,\
-				data->outfile, data->outfile);
-		status = system(data->cmdline);
+		if(strstr(data->cmdline, ".warts") != NULL) {
+			char cmd_warts2dtrack[300], warts_file[300];
+			snprintf(warts_file, 300, "%s.warts", data->outfile);
+			char *fmt = "cat %s | sc_warts2json | sc_wartslb2dtrack > %s";
+			snprintf(cmd_warts2dtrack, 300, fmt, warts_file, data->outfile);
+			status = system(cmd_warts2dtrack);
+			unlink(warts_file);
+			if((status == -1) || (!WIFEXITED(status)) ||
+				(WEXITSTATUS(status) != EXIT_SUCCESS)) {
+				logd(LOG_INFO, "fail to convert to dtrack format: %s\n", cmd_warts2dtrack);
+			}
+		}
 
-		chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,\
-				data->outfile, data->outfile);
-		status = system(data->cmdline);
-		// if((status == -1) || (!WIFEXITED(status)) ||
-		// 		(WEXITSTATUS(status) != EXIT_SUCCESS)) {
-		// 	unlink(data->outfile);
-		// 	continue;
-		// }
 		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
 		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
