@@ -16,7 +16,7 @@
 #define MAX_PROBES_PER_HOP 30
 #define MAX_UNSUCC_PROBES_SEQ 3
 #define MIN_PROBES_SENT_PER_GROUP 3
-#define MAX_CHAR_LOG_LINE 2048
+#define MAX_CHAR_LOG_LINE 65535
 
 #define PROBE_FOUND_CHANGE 1
 #define PROBE_FOUND_NOCHANGE 0
@@ -99,17 +99,16 @@ int event_is_verified(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
 void event_add_remap(struct event *event, uint32_t dst);
-void event_delete_remap(struct event *event, uint32_t dst, char *time);
+void event_delete_remap(struct event *event, uint32_t dst);
 int event_is_pending_remap(struct event *event);
+int event_cmp_int(void *v1, void *v2, void *dummy);
+void event_destroy(void *data);
 
 /*logs*/
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
-void event_log_group(struct event *ev, struct group* group);
-void event_log_verified(struct event *ev, char* time);
-void event_log_init(struct event *ev, char* time);
-void event_log_end(struct event *ev, char* time);
-void event_log_error(struct cyclic *fd, char *error);
-int event_cmp_int(void *v1, void *v2, void *dummy);
-void event_destroy(void *data);
+void event_log_verified(struct event *ev);
+void event_log_build(struct event *ev);
+void event_log_end(struct event *ev);
+
 
 #endif

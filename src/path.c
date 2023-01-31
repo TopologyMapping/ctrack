@@ -14,6 +14,7 @@
 
 #define MAX_LCZS 32
 #define NEXT_PROBE_NO_REACHABILITY -2
+#define MAX_HOP_TOSTR_IFACES 10
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -764,9 +765,7 @@ char * pathhop_tostr_short(const struct pathhop *h) /* {{{ */
 	buf[0] = '\0';
 	bufsz = PATH_STR_BUF - 1;
 
-	short nifaces = h->nifaces;
-	if(nifaces > 10) nifaces = 10;
-	for(i = 0; i < nifaces; i++) {
+	for(i = 0; i < h->nifaces && i < MAX_HOP_TOSTR_IFACES; i++) {
 		inet_ntop(AF_INET, &h->ifaces[i]->ip, istr, INET_ADDRSTRLEN);
 		if(!istr) break;
 		strncat(buf, istr, bufsz);
