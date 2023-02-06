@@ -151,7 +151,6 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	char *buf = NULL;
 	int nprobes = 0;
 
-	logd(LOG_INFO, "%s starting remap\n", __func__);
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
 	for(int i = 0; i < PROBER_MAX_SCAMPER_TRIES; i++) {
@@ -174,8 +173,6 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 				logd(LOG_INFO, "fail to convert to dtrack format: %s\n", cmd_warts2dtrack);
 			}
 		}
-
-		logd(LOG_INFO, "%s remap completed, try %d\n", __func__, i);
 		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
 	}
@@ -194,7 +191,6 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,\
 		data->prober->cb_data);
 
-	logd(LOG_INFO, "%s finishing\n", __func__);
 	data->prober->refcnt--;
 	prober_tracedata_destroy(data);
 	pthread_exit((void *)0);

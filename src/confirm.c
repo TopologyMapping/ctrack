@@ -105,6 +105,8 @@ static uint16_t confirm_data_pack(uint8_t ttl, uint8_t flowid);
 static void confirm_data_unpack(uint16_t data, uint8_t *ttl, uint8_t *flowid);
 
 static uint16_t get_id2checksum(int flowid, int tool);
+static char * confirm_ident_str(void);
+
 
 /*****************************************************************************
  * public functions
@@ -218,6 +220,9 @@ static void * confirm_thread(void *vconfirm) /* {{{ */
 			event_run(confirm, evv);
 			event_destroy(evv);
 			pthread_mutex_lock(&confirm->evlist_mut);
+			char *timestr = confirm_ident_str();
+			logd(LOG_INFO,"%s: %s %d\n", __func__, timestr, dlist_size(confirm->evlist));
+			free(timestr);
 		}
 
 		pthread_cleanup_push(confirm_mutex_unlock,
@@ -243,6 +248,9 @@ static void * confirm_thread(void *vconfirm) /* {{{ */
 		 * consider the case when ev->type == EVENT_SENDPACKET. */
 		pthread_mutex_unlock(&confirm->evlist_mut);
 		if(code == ETIMEDOUT) {
+			char *timestr = confirm_ident_str();
+			logd(LOG_INFO,"%s: %s %d %u\n", __func__, timestr, dlist_size(confirm->evlist), ev->type);
+			free(timestr);
 			assert(ev);
 			pavl_assert_delete(confirm->events, ev);
 			event_run(confirm, ev);
@@ -361,6 +369,14 @@ static int event_cmp(const void *a, const void *b, void *dummy)
  ****************************************************************************/
 static void event_run(struct confirm *confirm, struct event *event)
 {
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(event->query->dst), dst_str, INET_ADDRSTRLEN);
+	
+	char *timestr = confirm_ident_str();
+	logd(LOG_INFO,"%s: evlist_size=%d prober_probe=%s now=%s dst=%s\n", __func__, 
+		dlist_size(confirm->evlist), event->query->triggertime, timestr, dst_str);
+	free(timestr);
+	
 	switch(event->type) {
 	case EVENT_QUERY:
 		event_run_query(confirm, event);
@@ -512,6 +528,7 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	logd(5, "%s no query for dst=%s ttl=%d flow=%d\n", __func__,
 			dump, ev->query->ttl, ev->query->flowid);
 	out:
+	inet_ntop(AF_INET, &(ev->query->dst), dump, INET_ADDRSTRLEN);
 	logd(5, "%s timeout for dst=%s ttl=%d flow=%d\n", __func__,
 			dump, ev->query->ttl, ev->query->flowid);
 	confirm_query_destroy(ev->query);
@@ -576,3 +593,14 @@ static void confirm_data_unpack(uint16_t data, uint8_t *ttl, uint8_t *flowid)
 	*ttl = (uint8_t)((data & 0xFF00) >> 8);
 	*flowid = (uint8_t)(data & 0xFF);
 } /* }}} */
+
+static char * confirm_ident_str(void)/*{{{*/
+{
+	struct tm gmtm;
+	time_t timett = time(NULL);
+	gmtime_r(&timett, &gmtm);
+	char *ident = malloc(256);
+	if(!ident) logea(__FILE__, __LINE__, NULL);
+	strftime(ident, 256, "%Y%m%d%H%M%S", &gmtm);
+	return ident;
+}/*}}}*/

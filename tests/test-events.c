@@ -205,9 +205,9 @@ void test1() /* {{{ */
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   inet_pton(AF_INET, "20.20.20.6", &dst); 
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  if(event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
-  if(!event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   if(!event_is_pending_remap(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_delete_remap(ev, dst_pop1);
@@ -391,7 +391,7 @@ void test3() /* {{{ */
 
   event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
   if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
-  if(!event_finish_verification(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   path_lczs_destroy(pl);
   event_destroy((void*) ev);

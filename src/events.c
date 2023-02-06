@@ -21,7 +21,6 @@ static char * event_ident_str(void)/*{{{*/
 	return ident;
 }/*}}}*/
 
-
 /* ----------------  Intersecting path functions ----------------- */
 struct ipath* ipath_create(uint32_t dst){ 
   struct ipath *ipath = malloc(sizeof(struct ipath));
@@ -91,6 +90,10 @@ void group_add_ipath(struct group* group, struct ipath* ipath){
 
 struct ipath* group_pop_ipath(struct group *group){
   return dlist_pop_left(group->ipaths);
+}
+
+int group_size(struct group *group){
+  return dlist_size(group->ipaths) + dlist_size(group->ipaths_verified);
 }
 
 int group_available(struct group *group){
@@ -283,6 +286,8 @@ void event_delete_remap(struct event *event, uint32_t dst){
 }
 
 void event_log_ipath_pop(struct event *ev, struct ipath* ipath){
+  
+  if(!ev->fd) return;
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ipath->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
@@ -299,6 +304,8 @@ void event_log_ipath_pop(struct event *ev, struct ipath* ipath){
 }
 
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
+
+  if(!ev->fd) return;
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ipath->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
@@ -329,8 +336,11 @@ void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
 }
 
 void event_log_group(struct event *ev, struct group* group){
+
+  if(!ev->fd) return;
+
   int num_ipaths_not_probed = dlist_size(group->ipaths);
-  int num_ipaths_probed = dlist_size(group->ipaths_verified);
+  int num_ipaths_verified = dlist_size(group->ipaths_verified);
   int num_probes_sent = group->probes_sent;
   int num_changes_verified = group->changes_verified;
   int num_nochanges_since_last_change = group->unsucc_probes_since_succ;
@@ -341,16 +351,18 @@ void event_log_group(struct event *ev, struct group* group){
 
   char *timestr = event_ident_str();
   snprintf(outstr, MAX_CHAR_LOG_LINE, "group eventid=%" PRIu64 " log_time=%s intersection_size=%d "
-      "num_ipaths=%d ipaths_probed=%d num_probes_sent=%d num_changes_verified=%d "
+      "ipaths_not_probed=%d ipaths_verified=%d num_probes_sent=%d num_changes_verified=%d "
       "num_unsucc_probes_since_succ=%d change_prob=%.2f\n", ev->id, timestr,
-      intersection_size, map_count(dst2ipath), num_ipaths_probed, 
-        num_probes_sent, num_changes_verified, num_nochanges_since_last_change, change_prob);
+      intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_probes_sent, 
+      num_changes_verified, num_nochanges_since_last_change, change_prob);
   free(timestr);
 
   cyc_printf(ev->fd, outstr);
 }
 
 void event_log_verified(struct event *ev){
+
+  if(!ev->fd) return;
   
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
@@ -370,6 +382,8 @@ void event_log_verified(struct event *ev){
 }
 
 void event_log_remap(struct event *ev, uint32_t dst_ipath){
+
+  if(!ev->fd) return;
   
 	char addr_ev[INET_ADDRSTRLEN];
   char addr_ipath[INET_ADDRSTRLEN];
@@ -391,6 +405,8 @@ void event_log_remap(struct event *ev, uint32_t dst_ipath){
 }
 
 void event_log_build(struct event *ev){
+
+  if(!ev->fd) return;
 
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
@@ -417,6 +433,8 @@ void event_log_build(struct event *ev){
 }
 
 void event_log_end(struct event *ev){
+
+  if(!ev->fd) return;
 	
   char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';

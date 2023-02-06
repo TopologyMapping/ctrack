@@ -109,6 +109,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->maxperiod = opts->max_probe_period;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
+	logd(LOG_INFO, "%s tool=%d\n", __func__, opts->remap_tools);
 	dt->flags = 0;
 	dt->routing_event_module = opts->routing_event_module;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
@@ -306,15 +307,10 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 
 static void * dtrack_thread(void * vtrack) /* {{{ */
 {
-	logd(LOG_INFO, "%s starting\n", __func__);
+	char *timestr;
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	if(pthread_mutex_lock(&dt->mutex)) goto out;
 	while(!(dt->flags & DTRACK_FLAG_STOP)) {
-
-		char *timestr;
-		timestr = dtrack_ident_str();
-		logd(LOG_INFO,"%s: %s\n", __func__, timestr);
-		free(timestr);
 		
 		/* dtrack_probe_routing_event returns 1 when it sends
 			a probe to an event and 0 when:
@@ -325,11 +321,11 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 			(3) The routing event ended but it is waiting for 
 				the remaining probes to return */
 		if(dtrack_probe_routing_event(dt)){
+			timestr = dtrack_ident_str();
+			free(timestr);
 			dtrack_sleep(dt);
 			continue;
 		}
-
-		logd(LOG_INFO, "%s: detection probe\n",	__func__);
 
 		/* When dtrack_probe_routing_event returns 0, we send
 			a dtrack probe to find change. First, we select a
@@ -346,7 +342,10 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 
 		/* If dst in retrace_all, we skip the destination and try to
 			probe a routing event*/
-		if(map_find(dt->retrace_all, &dst, NULL)) continue;
+		if(map_find(dt->retrace_all, &dst, NULL)){
+			dtrack_sleep(dt);
+			continue;
+		}
 
 		/* If dst is not in retrace_all, we probe it. */
 		dtrack_probe_dst(dt, dst);
@@ -377,11 +376,8 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 int dtrack_probe_routing_event(struct dtrack *dt){
 
 	/* Verifies if the current event finished */
-	logd(LOG_INFO, "%s: probing routing event (num_events=%d)\n", __func__,
-		dlist_size(dt->routing_event_waiting));
-	
 	if(dt->routing_event_curr && event_is_verified(dt->routing_event_curr)){
-		logd(LOG_INFO, "%s: routing event (id=%d) is done\n",	__func__,
+		logd(LOG_INFO, "%s: routing event (id=%d) finished\n",	__func__,
 			event_id(dt->routing_event_curr));
 		if(event_is_pending_remap(dt->routing_event_curr)){
 			event_log_verified(dt->routing_event_curr);
@@ -404,16 +400,9 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 	uint8_t idx, flowid;
 	event_pop_ipath_info(dt->routing_event_curr, &dst, &idx, &flowid);
 	
-	if(dst == UINT32_MAX) {
-		logd(LOG_INFO, "%s: no group available yet (id=%d)\n",	__func__,
-			event_id(dt->routing_event_curr));
-		return 0;
-	}
+	if(dst == UINT32_MAX) return 0;
 
 	dt->pending_probes++;
-
-	logd(LOG_INFO, "%s: sending verification probe (id=%d)\n",	__func__,
-		event_id(dt->routing_event_curr));
 		
 	char *timestr = dtrack_ident_str();
 	prober_probe(dt->prober, dst, idx + dt->initial_ttl, 
@@ -453,6 +442,7 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 		}
 		if(!iffmin) goto out_tooshort_detection;
 		target_ttl = iface_ttl(iffmin);
+		if(target_ttl+1 >= MAX_PATH_LENGTH) goto out_toolong_detection;
 		target_flowid = iface_random_flowid(iffmin);
 	}
 
@@ -562,7 +552,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	/* It is not a verification probe. */
 	if(id == NO_ROUTING_EVENT){
-		logd(LOG_INFO, "%s: detection probe %s\n",	__func__, dst_str);
 		pthread_mutex_unlock(&dt->mutex);
 		return;
 	}
@@ -574,11 +563,9 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 
 	/* Verification probe did not find any changes. */
 	if(status == DTRACK_PROBE_STATUS_MATCH) {
-		logd(LOG_INFO, "%s: no change verified for dst %s\n",	__func__, dst_str);
 		pthread_mutex_unlock(&dt->mutex);
 		return;		
 	}
-	logd(LOG_INFO, "%s: change verified for dst %s\n",	__func__, dst_str);
 
 	/* Priorize remappings from routing events */
 	struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
@@ -705,12 +692,6 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
 
-	char *timestr;
-	timestr = dtrack_ident_str();
-	logd(LOG_INFO,"%s: Routing event detection start %s (%s)\n", __func__, 
-		dst_str, timestr);
-	free(timestr);
-
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
 		PATH_DIFF_FLAG_FILL_MISSING ;
 
@@ -723,7 +704,6 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	int num_lczs = path_lczs_num(pl);
 	// No changes found (This should not happen according to DTrack paper)
 	if(num_lczs == 0) {
-		logd(LOG_INFO,"%s: No lcz for %s\n", __func__, dst_str);
 		path_lczs_destroy(pl);
 		return;
 	}
@@ -735,10 +715,6 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		dlist_push_right(dt->routing_event_waiting, ev);
 	}
 
-	timestr = dtrack_ident_str();
-	logd(LOG_INFO,"%s: Routing event detection finished %s (%s)\n", __func__, 
-		dst_str, timestr);
-	free(timestr);
 	path_lczs_destroy(pl);
 } /* }}} */
 
@@ -753,8 +729,6 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
 	if(!ev) return NULL;
 	dt->next_routing_event_id++;
-	
-	event_log_build(ev);
 
 	int num_available_dsts = dt->dstcnt;
 	uint32_t *available_dsts = (uint32_t*)malloc(dt->dstcnt*sizeof(uint32_t));
@@ -819,6 +793,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		event_log_ipath(ev, ipath, IPATH_NOT_QUEUED);
 		event_add_ipath(ev, ipath);
 	}
+	event_log_build(ev);
 	free(available_dsts);
 	return ev;
 }
