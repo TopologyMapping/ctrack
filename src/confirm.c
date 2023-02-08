@@ -183,6 +183,7 @@ void confirm_destroy(struct confirm *confirm) /* {{{ */
 	pavl_destroy(confirm->events, event_destroy_pavl);
 	pavl_destroy(confirm->queries, query_destroy_pavl);
 	free(confirm);
+	logd(LOG_INFO, "%s ok\n", __func__);
 } /* }}} */
 
 void confirm_query(struct confirm *confirm, struct confirm_query *query) { /* {{{ */
@@ -220,9 +221,6 @@ static void * confirm_thread(void *vconfirm) /* {{{ */
 			event_run(confirm, evv);
 			event_destroy(evv);
 			pthread_mutex_lock(&confirm->evlist_mut);
-			char *timestr = confirm_ident_str();
-			logd(LOG_INFO,"%s: %s %d\n", __func__, timestr, dlist_size(confirm->evlist));
-			free(timestr);
 		}
 
 		pthread_cleanup_push(confirm_mutex_unlock,
@@ -248,9 +246,6 @@ static void * confirm_thread(void *vconfirm) /* {{{ */
 		 * consider the case when ev->type == EVENT_SENDPACKET. */
 		pthread_mutex_unlock(&confirm->evlist_mut);
 		if(code == ETIMEDOUT) {
-			char *timestr = confirm_ident_str();
-			logd(LOG_INFO,"%s: %s %d %u\n", __func__, timestr, dlist_size(confirm->evlist), ev->type);
-			free(timestr);
 			assert(ev);
 			pavl_assert_delete(confirm->events, ev);
 			event_run(confirm, ev);

@@ -25,14 +25,15 @@
 #define DTRACK_PROBE_STATUS_CHANGE 1
 
 #define NO_ROUTING_EVENT 0
-
 #define DEFAULT_FLOWID 1
+
 
 
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
 static void * dtrack_thread(void * vtrack);
+static void * dtrack_thread_alloc(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
 static void dtrack_retrace_enqueue(struct dtrack *dt, int tools,
@@ -135,7 +136,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->pathdb = pathdb_create(opts->num_path_aliases);
 	if(!dt->pathdb) goto out_dst2path;
 
-	dt->alloc = alloc_create(opts, dt->tstamp);
+	dt->alloc = alloc_create(opts, dt->tstamp, dt);
 	if(!dt->alloc) goto out_pathdb;
 	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
 	if(!dt->prober) goto out_alloc;
@@ -194,7 +195,6 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
-
 	dt->initial_rates_updated = 0;
 	{
 		int i;
@@ -214,13 +214,12 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 			pthread_mutex_lock(&dt->mutex);
 		}
 		pthread_mutex_unlock(&dt->mutex);
-
 	}
 	dt->budgetfix = 0;
 	assert(fabs(dt->budget - dt->budgetfull) < 1e-6);
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
-	if(pthread_create(&dt->thread, NULL,dtrack_thread,dt)) goto out_mutex;
+	if(pthread_create(&dt->thread, NULL, dtrack_thread, dt)) goto out_mutex;
 
 	srand(time(NULL)); // For events
 
@@ -279,6 +278,11 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	void *r;
 	dt->flags |= DTRACK_FLAG_STOP;
 	i = pthread_join(dt->thread, &r);
+	logd(LOG_INFO, "%s: alloc_destroy\n",	__func__);
+	pthread_mutex_unlock(&dt->mutex);
+	alloc_destroy(dt->alloc);
+
+
 	if(i || r != 0) loge(LOG_DEBUG, __FILE__, __LINE__);
 	if(pthread_mutex_destroy(&dt->mutex)) {
 		loge(LOG_DEBUG, __FILE__, __LINE__);
@@ -290,7 +294,6 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	rmpcost_destroy(dt->rmpcost);
 	seq_destroy(dt->seq);
 	prober_destroy(dt->prober);
-	alloc_destroy(dt->alloc);
 	pathdb_destroy(dt->pathdb);
 	map_destroy(dt->dst2path, dtrack_dst2path_free);
 	map_destroy(dt->iface2info, dtrack_iface2info_free);
@@ -298,6 +301,9 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	dlist_destroy(dt->retrace_fifo, free);
 	map_destroy(dt->retrace_all, prober_request_destroy_map);
 	free(dt->dstlist);
+	dlist_destroy(dt->routing_event_remapping, event_destroy);
+	dlist_destroy(dt->routing_event_waiting, event_destroy);
+	if(dt->routing_event_curr) event_destroy(dt->routing_event_curr);
 	free(dt);
 } /* }}} */
 
@@ -650,7 +656,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 	dtrack_check_update_rates(dt);
 	dtrack_budget_remap_end(dt, req, nprobes);
-
+	
 	dtrack_retrace_next(dt);
 
 	out:
@@ -897,21 +903,15 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 		return;
 	}
 
-	uint32_t *dsts = NULL;
-	double *rates = NULL;
 	if((dt->flags & DTRACK_FLAG_HOMOGENEOUS_RATES) &&
 			seq_gen(dt->seq) > 0) {
 		logd(LOG_DEBUG, "%s: reusing homogeneous rates\n", __func__);
 		return;
-	} else {
-		alloc_update_rates(dt->alloc, dt->tstamp, dt->dst2path,
-				&dsts, &rates);
 	}
-	seq_update(dt->seq, dsts, rates, dt->dstcnt);
-	dt->realloc_tstamp = dt->tstamp;
-	free(dsts);
-	free(rates);
-	dt->initial_rates_updated = 1;
+
+	// Sends signal to alloc thread to update rates
+	alloc_submit_update_request(dt->alloc);
+
 } /* }}} */
 
 static void dtrack_iface_add(struct dtrack *dt, /* {{{ */

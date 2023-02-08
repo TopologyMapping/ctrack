@@ -57,9 +57,9 @@ struct sender * sender_create(const char *device) /* {{{ */
 
 void sender_destroy(struct sender *sender) /* {{{ */
 {
-	logd(LOG_INFO, "%s ok\n", __func__);
 	libnet_destroy(sender->ln);
 	free(sender);
+	logd(LOG_INFO, "%s ok\n", __func__);
 } /* }}} */
 
 int sender_send_icmp(struct sender *sender, uint32_t dst, uint8_t ttl, /*{{{*/

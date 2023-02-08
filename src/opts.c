@@ -259,6 +259,7 @@ void opts_destroy(struct opts *opts)
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);
 	if(opts->iface) free(opts->iface);
+	if(opts->lockfile_path) free(opts->lockfile_path);
 	free(opts);
 }
 

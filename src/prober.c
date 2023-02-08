@@ -68,6 +68,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->probing_rate = opts->budget_control ? SCAMPER_MAX_RATE : opts->probing_budget;
 	prober->confirm = confirm_create(opts->iface, opts->icmpid, opts->remap_tools);
 	prober->scamper_path = strdup(opts->scamper_path);
+	prober->remaprt_path = NULL;
 	if(opts->remaprt_path != NULL){
 		prober->remaprt_path = strdup(opts->remaprt_path);
 		prober->remaprt_icmpid = opts->icmpid+1;
@@ -86,10 +87,11 @@ void prober_destroy(struct prober *p) { /* {{{ */
 		return;
 	}
 	confirm_destroy(p->confirm);
-	free(p->scamper_path);
-	free(p->remaprt_path);
+	if(p->scamper_path) free(p->scamper_path);
+	if(p->remaprt_path) free(p->remaprt_path);
 	free(p->iface);
 	free(p);
+	logd(LOG_INFO, "%s ok\n", __func__);
 } /* }}} */
 
 void prober_probe(struct prober *p, uint32_t dst, uint8_t ttl, /* {{{ */
