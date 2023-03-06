@@ -85,6 +85,9 @@ static struct event* dtrack_build_routing_event(struct path *oldpath,
 
 static int dtrack_probe_routing_event(struct dtrack *dt);
 void dtrack_check_events(struct dtrack *dt, uint32_t dst);
+int dtrack_get_asn_from_ip(char *ip, int port);
+int get_hop_asn(struct pathhop *hop, struct dtrack *dt);
+int get_path_first_asn(struct path *path, struct dtrack *dt);
 
 static uint32_t* uint32dup(uint32_t uint32);
 
@@ -108,6 +111,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->initial_ttl = opts->initial_ttl;
 	dt->minperiod = opts->min_probe_period;
 	dt->maxperiod = opts->max_probe_period;
+	dt->ip2asn_port = opts->ip2asn_port;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
 	logd(LOG_INFO, "%s tool=%d\n", __func__, opts->remap_tools);
@@ -718,7 +722,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	for(int i=0; i < num_lczs; i++){
 		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, 
 			dt, timestr_ev);
-		dlist_push_right(dt->routing_event_waiting, ev);
+		if(ev) dlist_push_right(dt->routing_event_waiting, ev);
 	}
 
 	path_lczs_destroy(pl);
@@ -730,6 +734,14 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
+
+	if(dt->ip2asn_port != 0){
+		int first_asn = get_path_first_asn(lcz_path, dt);
+		struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
+		int branch_asn = get_hop_asn(branch_hop, dt);
+		logd(LOG_INFO,"%s: first_asn=%d branch_asn=%d\n", __func__, first_asn, branch_asn);
+		if(first_asn > 0 && first_asn == branch_asn) return NULL;
+	}
 
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old, 
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
@@ -1030,3 +1042,67 @@ static uint32_t* uint32dup(uint32_t uint32) /* {{{ */
 	return uint32_ptr;
 } /* }}} */
 
+int dtrack_get_asn_from_ip(char *ip_address, int port){
+    int client_socket;
+    struct sockaddr_in server_address;
+    int buffer_size = 1024;
+    char buffer[buffer_size];
+
+    if ((client_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
+        logd(LOG_INFO, "Failed to create asn socket!");
+        return 0;
+    }
+
+    // Configure the server address
+    memset(&server_address, 0, sizeof(server_address));
+    server_address.sin_family = AF_INET;
+    server_address.sin_port = htons(port);
+    server_address.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+    // Encode the IP address as data to send in the UDP packet
+    char* message = ip_address;
+
+    // Send the UDP packet to the server
+    if (sendto(client_socket, message, strlen(message), 0, (struct sockaddr*)&server_address, sizeof(server_address)) < 0) {
+		logd(LOG_INFO, "Failed to send asn udp packet!");
+        return 0;
+    }
+
+    // Receive the response from the server
+    int len = sizeof(server_address);
+    if (recvfrom(client_socket, buffer, buffer_size, 0, (struct sockaddr*)&server_address, &len) < 0) {
+        logd(LOG_INFO, "Failed to receivesend asn udp packet!");
+        return 0;
+    }
+
+    // Parse the response
+    int response = atoi(buffer);
+
+    close(client_socket);
+    return response;
+}
+
+int get_path_first_asn(struct path *path, struct dtrack *dt){
+	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	int first_asn = 0;
+	for(int j = 0; j < path_length(path); j++) {
+		struct pathhop *hop = path_get_pathhop(path, j);
+		first_asn = get_hop_asn(hop, dt);
+		if(first_asn > 0) break;
+	}
+	return first_asn;
+}
+
+int get_hop_asn(struct pathhop *hop, struct dtrack *dt){ 
+	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	int asn = 0;
+	for(int j = 0; j < pathhop_nifaces(hop); j++) {
+		uint32_t ip = pathhop_get_iface_ip_from_hop(hop, j);
+		if(ip == UINT32_MAX) continue;
+		inet_ntop(AF_INET, &ip, ip_str, INET_ADDRSTRLEN);
+		asn = dtrack_get_asn_from_ip(ip_str, dt->ip2asn_port);
+		logd(LOG_INFO,"%s: %s %d\n", __func__, ip_str, asn);
+		if(asn > 0) break;
+	}
+	return asn;
+}

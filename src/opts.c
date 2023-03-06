@@ -62,12 +62,13 @@ printf("\t-I ID\t\tStart transaction id [default=1].\n");
 printf("\t-Z TTL\t\tDTrack sends probes from TTL [default=1]\n");
 printf("\t-U ALGORITHM\t\tprobing algorithm(0 per-link [def], 1 per-hop).\n");
 printf("\t-K Port\t\tPort to send commands to scamper (0 [def]: uses -p to trigger measurements).\n");
+printf("\t-N Port\t\tPort to send IP to IP2ASN daemon.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	unsigned char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:GFZ:U:K:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:GFZ:U:K:N:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -101,6 +102,7 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->initial_ttl = 1;
 	opts->probing_algorithm = 0;
 	opts->scamper_port = 0;
+	opts->ip2asn_port = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
@@ -224,6 +226,9 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'K':
 			opts->scamper_port = atoi(optarg);
+			break;
+		case 'N':
+			opts->ip2asn_port = atoi(optarg);
 			break;
 		default:
 			goto out_eval;

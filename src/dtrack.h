@@ -66,11 +66,14 @@ struct dtrack {
 	pthread_t thread;
 	pthread_mutex_t mutex;
 
-	/* routing event */
+	/* routing event: */
 	struct dlist *routing_event_waiting;
 	struct dlist *routing_event_remapping;
 	struct event *routing_event_curr;
 	uint64_t next_routing_event_id;
+
+	/* ip2asn: */
+	int ip2asn_port;
 };
 
 struct ifinfo {

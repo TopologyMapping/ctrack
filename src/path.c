@@ -367,6 +367,15 @@ uint32_t path_hop_intersection(struct path *p, struct pathhop *hop) { /* {{{ */
 	return UINT32_MAX;
 } /* }}} */
 
+uint32_t pathhop_get_iface_ip_from_hop(struct pathhop *hop, int iface_num){
+	struct iface *iface = hop->ifaces[iface_num];
+	return iface->ip;
+}
+
+int pathhop_nifaces(struct pathhop *hop){
+	return hop->nifaces;
+}
+
 uint32_t path_flags(const struct path *p){ return p->flags; }
 uint32_t path_dst(const struct path *p) { return p->dst; }
 const uint32_t * path_dstptr(const struct path *p) { return &p->dst; }

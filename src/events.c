@@ -27,6 +27,7 @@ struct ipath* ipath_create(uint32_t dst){
   if(!ipath) return NULL;
   ipath->dst = dst;
   ipath->intersection_size = 0;
+  ipath->signature = 0;
   return ipath;
 }
 
@@ -39,6 +40,9 @@ void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx,
   ipath->hops_ipath[candidate_id].idx_event = idx_event;
   ipath->hops_ipath[candidate_id].ip = intersect_ip;
   ipath->intersection_size++;
+
+  unsigned int mask = 1 << (idx_event-1);
+  ipath->signature |= mask; 
 }
 
 struct hop_ipath* ipath_get_ipath_hop_by_lcz_hop(struct ipath *ipath, 
@@ -65,7 +69,8 @@ void ipath_destroy(void *data){
 } 
 
 /* ----------------  Group functions ----------------- */
-struct group* group_create(uint8_t intersection_size, uint8_t lcz_size){ 
+struct group* group_create(uint32_t signature, uint8_t intersection_size, 
+    uint8_t lcz_size){ 
 
   assert(intersection_size <= lcz_size);
 
@@ -74,6 +79,7 @@ struct group* group_create(uint8_t intersection_size, uint8_t lcz_size){
 
   group->ipaths = dlist_create();
   group->ipaths_verified = dlist_create();
+  group->signature = signature;
   group->intersection_size = intersection_size;
   group->probes_sent = 0;
   group->changes_verified = 0;
@@ -109,8 +115,8 @@ void group_destroy(void *data){
 
 int group_cmp_int(void *v1, void *v2, void *dummy){
   struct group *group = (struct group*) v1;
-  uint8_t *target_size = (uint8_t*) v2;
-  if(group->intersection_size == *target_size) return 0;
+  uint32_t *target_signature = (uint32_t*) v2;
+  if(group->signature == *target_signature) return 0;
   return 1;
 } 
 
@@ -137,7 +143,7 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
   event->pending_probes = 0;
   event->fd = fd;
   event->path_enq_time = strdup(path_enq_time);
-  for(int i; i < lcz_size; i++){
+  for(int i=0; i < lcz_size; i++){
     event->hops_lcz[i].idx = lcz_hops_old[i];
     event->hops_lcz[i].probes_sent = 0;
     struct pathhop *hop = path_get_pathhop(lcz_path, lcz_hops_old[i]);
@@ -153,10 +159,11 @@ void event_add_ipath(struct event *event, struct ipath *ipath){
   if(map_find(event->dst2group, &ipath->dst, NULL)) return;
 
   struct group *group = dlist_search(event->groups, 
-      &ipath->intersection_size, group_cmp_int, NULL);
+      &ipath->signature, group_cmp_int, NULL);
 
   if(!group){
-    group = group_create(ipath->intersection_size, event->lcz_size);
+    group = group_create(ipath->signature, ipath->intersection_size, 
+        event->lcz_size);
     if(!group) return;
     dlist_push_right(event->groups, group);
   }
@@ -169,7 +176,7 @@ void event_add_ipath(struct event *event, struct ipath *ipath){
 void event_set_group_verified(struct event *event, struct group *group){
     if(event->fd) event_log_group(event, group);
     struct group *group_from_list = (struct group*) dlist_find_remove(event->groups, 
-      &group->intersection_size, group_cmp_int, NULL);
+      &group->signature, group_cmp_int, NULL);
     assert(group == group_from_list);
     dlist_push_right(event->groups_verified, group);
 }
@@ -194,36 +201,48 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *idx_ipath
   assert(dlist_size(best_group->ipaths) >= 1);
 
   /* Finds an ipath that intersects a lcz hop that has not reach MAX_PROBES */
-  struct hop_ipath *hi;
+  struct hop_ipath *hopi_best = NULL;
+  int hop_best_idx = -1;
   struct ipath *ipath;
   do {
     ipath = group_pop_ipath(best_group);
     event_log_ipath_pop(event, ipath);
     dlist_push_right(best_group->ipaths_verified, ipath);
-    hi = NULL;
-    for(int i=0; i < event->lcz_size; i++){ // i=1 skips branch
-      if(event->hops_lcz[i].probes_sent >= MAX_PROBES_PER_HOP) break; 
-      hi = ipath_get_ipath_hop_by_lcz_hop(ipath, event->hops_lcz[i].idx);
-      if(hi){ // Found a candidate
-        event->hops_lcz[i].probes_sent++;
-        break;
+    struct hop_ipath *hopi = NULL;
+    for(int i=1; i < event->lcz_size; i++){ // i=1 skips branch
+      // Verifies if the LCZ Hop reached the maximum number of probes
+      if(event->hops_lcz[i].probes_sent >= MAX_PROBES_PER_HOP) {
+        continue;
+      }
+
+      // Retrieve the ipath hop that intersect the target lcz hop 
+      hopi = ipath_get_ipath_hop_by_lcz_hop(ipath, event->hops_lcz[i].idx);
+      assert(!hopi || (hopi && (event->hops_lcz[i].idx == hopi->idx_event)));
+
+      // if such ipath hop exists, verify if it has lower probes than another hop
+      if((hopi && !hopi_best) || (hopi && event->hops_lcz[i].probes_sent < 
+          event->hops_lcz[hop_best_idx].probes_sent)){ 
+        hopi_best = hopi;
+        hop_best_idx = i;
       }
     }
-  } while(!hi && dlist_size(best_group->ipaths));
+  } while(!hopi_best && dlist_size(best_group->ipaths));
 
   /* No ipath was found for best_group! */
-  if(!dlist_size(best_group->ipaths) && !hi){
+  if(!dlist_size(best_group->ipaths) && !hopi_best){
     event_set_group_verified(event, best_group);
     *dst = UINT32_MAX; 
     return;
   }
 
+  event->hops_lcz[hop_best_idx].probes_sent++;
+
   best_group->probes_in_transit++;
   event->pending_probes++;
   
   *dst = ipath->dst;
-  *idx_ipath = hi->idx; 
-  *flowid = hi->flowid;
+  *idx_ipath = hopi_best->idx; 
+  *flowid = hopi_best->flowid;
 }
 
 void event_update(struct event *event, uint32_t dst, int status){
@@ -296,8 +315,9 @@ void event_log_ipath_pop(struct event *ev, struct ipath* ipath){
   outstr[0] = '\0'; 
 
   char *timestr = event_ident_str();
-  snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath eventid=%" PRIu64 " dst=%s log_time=%s log_type=pop\n", 
-    ev->id, addr, timestr);
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath eventid=%" PRIu64 " dst=%s "
+    "log_time=%s sign=%u log_type=pop\n", 
+    ev->id, addr, timestr, ipath->signature);
   free(timestr);
 
   cyc_printf(ev->fd, outstr);
@@ -315,11 +335,11 @@ void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
 
   char *timestr = event_ident_str();
   if(is_queued)
-    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=Q eventid=%" PRIu64 " log_time=%s intersection_size=%d dst=%s", 
-        ev->id, timestr, ipath->intersection_size, addr);
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=Q eventid=%" PRIu64 " log_time=%s sign=%u intersection_size=%d dst=%s", 
+        ev->id, timestr, ipath->signature, ipath->intersection_size, addr);
   else
-    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=A eventid=%" PRIu64 " log_time=%s intersection_size=%d dst=%s",
-        ev->id, timestr, ipath->intersection_size, addr);
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath status=A eventid=%" PRIu64 " log_time=%s sign=%u intersection_size=%d dst=%s",
+        ev->id, timestr, ipath->signature, ipath->intersection_size, addr);
   free(timestr);
 
   char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
@@ -345,6 +365,7 @@ void event_log_group(struct event *ev, struct group* group){
   int num_changes_verified = group->changes_verified;
   int num_nochanges_since_last_change = group->unsucc_probes_since_succ;
   int intersection_size = group->intersection_size;
+  uint32_t signature = group->signature;
   double change_prob = group->change_prob;
 
    char outstr[MAX_CHAR_LOG_LINE];
@@ -352,9 +373,9 @@ void event_log_group(struct event *ev, struct group* group){
   char *timestr = event_ident_str();
   snprintf(outstr, MAX_CHAR_LOG_LINE, "group eventid=%" PRIu64 " log_time=%s intersection_size=%d "
       "ipaths_not_probed=%d ipaths_verified=%d num_probes_sent=%d num_changes_verified=%d "
-      "num_unsucc_probes_since_succ=%d change_prob=%.2f\n", ev->id, timestr,
+      "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u\n", ev->id, timestr,
       intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_probes_sent, 
-      num_changes_verified, num_nochanges_since_last_change, change_prob);
+      num_changes_verified, num_nochanges_since_last_change, change_prob, signature);
   free(timestr);
 
   cyc_printf(ev->fd, outstr);

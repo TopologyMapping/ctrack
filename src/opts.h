@@ -86,6 +86,9 @@ struct opts {
 
 	 /* Verifies if there is a start transaction (-I) */
 	uint64_t start_transaction_id;
+
+	/* ip2asn port to query IP address */
+	int ip2asn_port;
 };
 
 /* prints command line parameter information. */

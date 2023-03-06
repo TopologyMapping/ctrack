@@ -34,6 +34,7 @@ struct hop_ipath{
 struct ipath {
   uint32_t dst;
   uint8_t intersection_size;
+  uint32_t signature;
   struct hop_ipath hops_ipath[MAX_LCZ_HOPS];
 };
 
@@ -50,6 +51,7 @@ void ipath_destroy(void *data);
 struct group {
   struct dlist *ipaths;
   struct dlist *ipaths_verified;
+  uint32_t signature;
   uint8_t intersection_size;
   int probes_sent;
   int changes_verified;
@@ -58,7 +60,8 @@ struct group {
   int probes_in_transit;
 };
 
-struct group* group_create(uint8_t intersection_size, uint8_t lcz_size);
+struct group* group_create(uint32_t signature, uint8_t intersection_size,
+   uint8_t lcz_size);
 void group_add_ipath(struct group*, struct ipath*);
 struct ipath* group_pop_ipath(struct group *group);
 int group_available(struct group *group);
@@ -78,7 +81,7 @@ struct event {
   struct pavl_map *dst2group;
   struct pavl_map *dst2ipath;
   struct pavl_map *pending_remaps;
-  uint8_t lcz_size;
+  uint32_t lcz_size;
   uint32_t dst;
   uint64_t id;
   int pending_probes;

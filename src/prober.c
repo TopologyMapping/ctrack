@@ -166,7 +166,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 		if(strstr(data->cmdline, ".warts") != NULL) {
 			char cmd_warts2dtrack[300], warts_file[300];
 			snprintf(warts_file, 300, "%s.warts", data->outfile);
-			char *fmt = "cat %s | sc_warts2json | sc_wartslb2dtrack > %s";
+			char *fmt = "cat %s | sc_warts2json | sc_json2dtrack > %s";
 			snprintf(cmd_warts2dtrack, 300, fmt, warts_file, data->outfile);
 			status = system(cmd_warts2dtrack);
 			unlink(warts_file);

@@ -25,6 +25,7 @@ int main(int argc, char **argv)
     test1();
     test2();
     test3();
+    test4();
 
     log_destroy();
     exit(EXIT_SUCCESS);
@@ -37,7 +38,7 @@ void test0() /* {{{ */
   struct ipath *ipath;
   struct group *group;
 
-  group = group_create(5, 7);
+  group = group_create(5, 5, 7); // Random parameters -- does not matter for this test!
 
   inet_pton(AF_INET, "1.1.1.1", &dst); 
   ipath = ipath_create(dst);
@@ -342,12 +343,12 @@ void test2() /* {{{ */
 void test3() /* {{{ */
 {
   printf("##### test-event 3 #####\n");
-	char *pstr1 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+	char *pstr1 = "1.1.1.0 21.21.21.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
       "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
       "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
       "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
       "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
-	char *pstr2 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+	char *pstr2 = "1.1.1.0 21.21.21.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
       "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
       "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
       "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
@@ -383,6 +384,84 @@ void test3() /* {{{ */
   
   uint32_t dst_pop;
   uint8_t ttl, flowid;
+  for(int i=0; i < 30; i++){
+    event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+    if(dst_pop == UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  }
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  path_lczs_destroy(pl);
+  event_destroy((void*) ev);
+  path_destroy(p1);
+	path_destroy(p2);
+}
+
+void test4() /* {{{ */
+{
+  printf("##### test-event 4 #####\n");
+	char *pstr1 = "1.1.1.0 21.21.21.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
+      "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
+      "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
+      "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.0 21.21.21.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
+      "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
+      "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(pstr2);
+
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+		PATH_DIFF_FLAG_FILL_MISSING ;
+
+  struct path_lczs *pl = path_diff(p1, p2, flags);
+	int *lcz_hops_old = path_lczs_hops_old(pl, 0);
+	int lcz_len_old = path_lczs_len_old(pl, 0);
+
+  if(lcz_len_old != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  uint32_t dst;
+  inet_pton(AF_INET, "21.21.21.1", &dst);
+	struct event *ev =  event_create(p1, dst, lcz_hops_old, 
+      lcz_len_old, 1, "20221010010101", NULL);
+
+  struct ipath *ipath;
+  char dst_str[INET_ADDRSTRLEN];
+  for(int i=0; i < 50; i++){
+    snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
+    inet_pton(AF_INET, dst_str, &dst);
+    ipath = ipath_create(dst);
+    ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+    event_add_ipath(ev, ipath);
+  }
+
+  for(int i=0; i < 50; i++){
+    snprintf(dst_str, INET_ADDRSTRLEN, "20.20.21.%d", i+1);
+    inet_pton(AF_INET, dst_str, &dst);
+    ipath = ipath_create(dst);
+    ipath_add_hop_to_ipath(ipath, 2, 2, 2, 0);
+    event_add_ipath(ev, ipath);
+  }
+
+  if(event_num_groups(ev) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  
+  uint32_t dst_pop;
+  uint8_t ttl, flowid;
+  for(int i=0; i < 30; i++){
+    event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+    if(dst_pop == UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+    event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  }
+
+  event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
+  if(dst_pop != UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
   for(int i=0; i < 30; i++){
     event_pop_ipath_info(ev, &dst_pop, &ttl, &flowid);
     if(dst_pop == UINT32_MAX) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
