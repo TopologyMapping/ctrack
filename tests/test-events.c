@@ -376,7 +376,7 @@ void test3() /* {{{ */
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
     ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+    ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
     event_add_ipath(ev, ipath);
   }
 
@@ -436,7 +436,7 @@ void test4() /* {{{ */
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
     ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
+    ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
     event_add_ipath(ev, ipath);
   }
 
@@ -444,7 +444,7 @@ void test4() /* {{{ */
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.21.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
     ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 2, 2, 2, 0);
+    ipath_add_hop_to_ipath(ipath, 4, 2, 4, 0);
     event_add_ipath(ev, ipath);
   }
 

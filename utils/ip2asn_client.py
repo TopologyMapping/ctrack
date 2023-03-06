@@ -11,7 +11,7 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 x = 1
 while(x < 255):
     
-    ip_addr = "0.0.0." +str(x)
+    ip_addr = "8.8.8." +str(x)
     sock.sendto(ip_addr.encode(), (UDP_IP, UDP_PORT))
 
     # Receive ASN number as UDP packet
