@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+
+"""Read a Warts file from stdin and parse it."""
+
+from collections import defaultdict
+import sys
+from statistics import variance, pvariance
+import json
+import logging
+
+
+def hop_tostr(iface, infos):
+    return "%s:%s:%.2f,%.2f,%.2f,%.2f:" % (iface, ",".join([str(x) for x in set(infos["flowids"])]),\
+                                           min(infos["rtts"]),\
+                                           sum(infos["rtts"])/len(infos["rtts"]),\
+                                           max(infos["rtts"]),\
+                                           pvariance(infos["rtts"]))
+
+def hops_dtrack_format(nodes, node_count, firsthop):
+    hops_str = []
+
+    ifaces_per_ttl = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: list())))
+    ttls = set()
+    for i,node in enumerate(nodes):
+        addr_prev = node["addr"]
+
+        # Origin does not perform load balancing
+        if(i == 0):
+            ifaces_per_ttl[firsthop][addr_prev]["flowids"].append(0)
+            ifaces_per_ttl[firsthop][addr_prev]["rtts"].append(0)
+
+        
+        for link in node["links"]:
+            for info in link:
+                addr = info["addr"]
+                if(addr == "*"):
+                    continue
+                for probe in info["probes"]:
+                    ttl = probe["ttl"]
+                    ttls.add(ttl)
+                    flowid = probe["flowid"]
+                    ifaces_per_ttl[ttl][addr]["flowids"].append(flowid)
+                    if(probe["replyc"] > 0):
+                        rtt_sample = probe["replies"][0]["rtt"]
+                        ifaces_per_ttl[ttl][addr]["rtts"].append(rtt_sample)
+
+    if(ttls):
+        max_ttl = max(list(ttls))+1
+    else:
+        max_ttl = firsthop + node_count
+
+    for i in range(firsthop, max_ttl): #TTL starts from 1
+        if(i in ifaces_per_ttl):
+            hopstr = ";".join([hop_tostr(iface, infos) for iface, infos in ifaces_per_ttl[i].items()])
+        else:
+            hopstr = "255.255.255.255:0:0.00,0.00,0.00,0.00:"
+        hops_str.append(hopstr)
+
+    return "|".join(hops_str)
+
+if __name__ == '__main__':
+    #logging.basicConfig(filename='wartslb2dtrack.log', encoding='utf-8', level=logging.DEBUG)
+    for i,line in enumerate(sys.stdin):
+        if(not line):
+            break
+        msm = json.loads(line)
+        if msm["type"] != 'tracelb':
+            continue
+        if "nodes" not in msm:
+            #logging.info(msm)
+            continue
+        hopsstr = hops_dtrack_format(msm["nodes"], msm["nodec"], msm["firsthop"])
+        dtrack_format = "%d %s %s %d %s" % (msm["probec"], msm["src"],\
+            msm["dst"], msm["start"]["sec"], hopsstr)
+        print(dtrack_format)

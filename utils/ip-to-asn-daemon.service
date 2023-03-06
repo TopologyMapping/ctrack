@@ -1,0 +1,10 @@
+[Unit]
+Description=My IP to ASN daemon
+
+[Service]
+ExecStart=/usr/bin/python3 /bin/ip2asn_daemon.py
+Restart=always
+User=nobody
+
+[Install]
+WantedBy=multi-user.target
