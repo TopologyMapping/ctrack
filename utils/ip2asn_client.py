@@ -9,17 +9,15 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 # Send IP address as UDP packet
 x = 1
-while(x < 255):
-    
-    ip_addr = "8.8.8." +str(x)
-    sock.sendto(ip_addr.encode(), (UDP_IP, UDP_PORT))
 
-    # Receive ASN number as UDP packet
-    data, addr = sock.recvfrom(1024)
-    as_number = data.decode()
+ip_addr = "8.8.8.8"
+sock.sendto(ip_addr.encode(), (UDP_IP, UDP_PORT))
 
-    # Print IP address and ASN number
-    print("IP address:", ip_addr)
-    print("ASN number:", as_number)
+# Receive ASN number as UDP packet
+data, addr = sock.recvfrom(1024)
+as_number = data.decode()
 
-    x += 1
+# Print IP address and ASN number
+print("IP address:", ip_addr)
+print("ASN number:", as_number)
+

@@ -2,7 +2,7 @@ import ip2asn
 from sys import argv
 import socket
 
-i2a = ip2asn.IP2ASN("/home/elverton/ip2asn/ip2asn-v4.tsv")
+i2a = ip2asn.IP2ASN("/data/ip2asn-v4.tsv")
 
 # Define UDP socket parameters
 UDP_IP = "0.0.0.0"  # listen on all available network interfaces

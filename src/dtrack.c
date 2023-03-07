@@ -79,7 +79,7 @@ static void dtrack_detect_routing_event(struct path *oldpath,
 
 static char * dtrack_ident_str(void);
 
-static struct event* dtrack_build_routing_event(struct path *oldpath, 
+static struct event* dtrack_build_routing_event(struct path *oldpath,
 		uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt,
 		char *timestr);
 
@@ -241,7 +241,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dlist_destroy(dt->routing_event_waiting, NULL);
 	out_routing_event_w:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
-	dlist_destroy(dt->routing_event_remapping, NULL);	
+	dlist_destroy(dt->routing_event_remapping, NULL);
 	out_seq:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	seq_destroy(dt->seq);
@@ -321,14 +321,14 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 	struct dtrack *dt = (struct dtrack *)vtrack;
 	if(pthread_mutex_lock(&dt->mutex)) goto out;
 	while(!(dt->flags & DTRACK_FLAG_STOP)) {
-		
+
 		/* dtrack_probe_routing_event returns 1 when it sends
 			a probe to an event and 0 when:
-			(1) There is no active routing event, i.e., 
+			(1) There is no active routing event, i.e.,
 				dt->routing_event_curr == NULL
 			(2) The event is waiting for available groups, i.e.,
-				all groups are waiting for a reply 
-			(3) The routing event ended but it is waiting for 
+				all groups are waiting for a reply
+			(3) The routing event ended but it is waiting for
 				the remaining probes to return */
 		if(dtrack_probe_routing_event(dt)){
 			timestr = dtrack_ident_str();
@@ -391,7 +391,7 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 			event_id(dt->routing_event_curr));
 		if(event_is_pending_remap(dt->routing_event_curr)){
 			event_log_verified(dt->routing_event_curr);
-			dlist_push_right(dt->routing_event_remapping, 
+			dlist_push_right(dt->routing_event_remapping,
 				dt->routing_event_curr);
 		} else {
 			event_log_end(dt->routing_event_curr);
@@ -409,16 +409,16 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 	uint32_t dst;
 	uint8_t idx, flowid;
 	event_pop_ipath_info(dt->routing_event_curr, &dst, &idx, &flowid);
-	
+
 	if(dst == UINT32_MAX) return 0;
 
 	dt->pending_probes++;
-		
+
 	char *timestr = dtrack_ident_str();
-	prober_probe(dt->prober, dst, idx + dt->initial_ttl, 
+	prober_probe(dt->prober, dst, idx + dt->initial_ttl,
 			flowid, timestr, event_id(dt->routing_event_curr));
 	free(timestr);
-	
+
 	return 1;
 }
 
@@ -470,9 +470,9 @@ static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 	}
 
 	dt->pending_probes++;
-	
+
 	char *timestr = dtrack_ident_str();
-	prober_probe(dt->prober, dst, target_ttl + dt->initial_ttl, 
+	prober_probe(dt->prober, dst, target_ttl + dt->initial_ttl,
 			target_flowid, timestr, NO_ROUTING_EVENT);
 	free(timestr);
 
@@ -555,7 +555,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		free(timestr);
 	}
 
-	dtrack_store_probe(dt, p, ttl + dt->initial_ttl, flowid, answer_ip, 
+	dtrack_store_probe(dt, p, ttl + dt->initial_ttl, flowid, answer_ip,
 			status, triggertime, id);
 
 	dt->pending_probes--;
@@ -566,15 +566,15 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		return;
 	}
 
-	/* Routing events are sequential, thus all probes must return 
+	/* Routing events are sequential, thus all probes must return
 		before DTrack go to the next routing event.	*/
-	assert(id == event_id(dt->routing_event_curr));	
+	assert(id == event_id(dt->routing_event_curr));
 	event_update(dt->routing_event_curr, dst, status);
 
 	/* Verification probe did not find any changes. */
 	if(status == DTRACK_PROBE_STATUS_MATCH) {
 		pthread_mutex_unlock(&dt->mutex);
-		return;		
+		return;
 	}
 
 	/* Priorize remappings from routing events */
@@ -640,7 +640,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
 		struct path *oldpath_copy = path_create_copy(oldpath);
 		struct path *newpath_copy = path_create_copy(newpath);
-		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt, 
+		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt,
 				req->timestr);
 		path_destroy(oldpath_copy);
 		path_destroy(newpath_copy);
@@ -660,7 +660,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	alloc_update_path(dt->alloc, dt->tstamp, newpath);
 	dtrack_check_update_rates(dt);
 	dtrack_budget_remap_end(dt, req, nprobes);
-	
+
 	dtrack_retrace_next(dt);
 
 	out:
@@ -720,7 +720,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 
 	// Process each Local Change Zone (LCZ)
 	for(int i=0; i < num_lczs; i++){
-		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i, 
+		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i,
 			dt, timestr_ev);
 		if(ev) dlist_push_right(dt->routing_event_waiting, ev);
 	}
@@ -728,7 +728,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	path_lczs_destroy(pl);
 } /* }}} */
 
-struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst, 
+struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		struct path_lczs *pl, int lcz_id, struct dtrack *dt, char *timestr_ev){
 
 	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
@@ -743,7 +743,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		if(first_asn > 0 && first_asn == branch_asn) return NULL;
 	}
 
-	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old, 
+	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
 	if(!ev) return NULL;
 	dt->next_routing_event_id++;
@@ -763,7 +763,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 
 		struct path *random_path = map_find(dt->dst2path, &random_dst, NULL);
 		if((random_dst == dst) || !random_path) continue;
-		// Skip if the destination is already being re-traced 
+		// Skip if the destination is already being re-traced
 
 		char random_dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 		inet_ntop(AF_INET, &random_dst, random_dst_str, INET_ADDRSTRLEN);
@@ -794,7 +794,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			struct iface *iface = iface_ip(random_path, intersect_ip);
 			candidate_flowid = iface_random_flowid(iface);
 			candidate_idx = iface_ttl(iface);
-			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid, 
+			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid,
 				lcz_ttl, intersect_ip);
 		}
 
@@ -802,7 +802,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			ipath_destroy(ipath);
 			continue;
 		}
-		
+
 		if(map_find(dt->retrace_all, &random_dst, NULL)){
 			event_log_ipath(ev, ipath, IPATH_ALREADY_QUEUED);
 			ipath_destroy(ipath);
@@ -1047,6 +1047,7 @@ int dtrack_get_asn_from_ip(char *ip_address, int port){
     struct sockaddr_in server_address;
     int buffer_size = 1024;
     char buffer[buffer_size];
+	memset(&buffer, 0, buffer_size);
 
     if ((client_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) < 0) {
         logd(LOG_INFO, "Failed to create asn socket!");
@@ -1071,9 +1072,10 @@ int dtrack_get_asn_from_ip(char *ip_address, int port){
     // Receive the response from the server
     int len = sizeof(server_address);
     if (recvfrom(client_socket, buffer, buffer_size, 0, (struct sockaddr*)&server_address, &len) < 0) {
-        logd(LOG_INFO, "Failed to receivesend asn udp packet!");
+        logd(LOG_INFO, "Failed to receive asn udp packet!");
         return 0;
     }
+    logd(LOG_INFO,"%s: ip=%s buffer=%s\n", __func__, ip_address, buffer);
 
     // Parse the response
     int response = atoi(buffer);
@@ -1093,7 +1095,7 @@ int get_path_first_asn(struct path *path, struct dtrack *dt){
 	return first_asn;
 }
 
-int get_hop_asn(struct pathhop *hop, struct dtrack *dt){ 
+int get_hop_asn(struct pathhop *hop, struct dtrack *dt){
 	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	int asn = 0;
 	for(int j = 0; j < pathhop_nifaces(hop); j++) {
