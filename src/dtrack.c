@@ -27,8 +27,6 @@
 #define NO_ROUTING_EVENT 0
 #define DEFAULT_FLOWID 1
 
-
-
 /*****************************************************************************
  * static declarations
  ****************************************************************************/
@@ -85,9 +83,12 @@ static struct event* dtrack_build_routing_event(struct path *oldpath,
 
 static int dtrack_probe_routing_event(struct dtrack *dt);
 void dtrack_check_events(struct dtrack *dt, uint32_t dst);
+
 int dtrack_get_asn_from_ip(char *ip, int port);
-int get_hop_asn(struct pathhop *hop, struct dtrack *dt);
-int get_path_first_asn(struct path *path, struct dtrack *dt);
+int dtrack_get_hop_asn(struct pathhop *hop, struct dtrack *dt);
+int dtrack_dtrack_get_path_first_asn(struct path *path, struct dtrack *dt);
+int dtrack_check_asn_in_path(struct path *path, int target_asn, 
+		struct dtrack *dt);
 
 static uint32_t* uint32dup(uint32_t uint32);
 
@@ -735,12 +736,29 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
 
-	if(dt->ip2asn_port != 0){
-		int first_asn = get_path_first_asn(lcz_path, dt);
-		struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
-		int branch_asn = get_hop_asn(branch_hop, dt);
-		logd(LOG_INFO,"%s: first_asn=%d branch_asn=%d\n", __func__, first_asn, branch_asn);
-		if(first_asn > 0 && first_asn == branch_asn) return NULL;
+	// /* Remove events that occurs in the origin. */
+	// if(dt->ip2asn_port != 0){
+	// 	int first_asn = dtrack_get_path_first_asn(lcz_path, dt);
+	// 	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
+	// 	int branch_asn = dtrack_get_hop_asn(branch_hop, dt);
+	// 	logd(LOG_INFO,"%s: first_asn=%d branch_asn=%d\n", __func__, first_asn, branch_asn);
+	// 	if(first_asn > 0 && first_asn == branch_asn) return NULL;
+	// }
+
+	/* Remove events that may occur in the origin. */
+	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
+	int branch_asn = dtrack_get_hop_asn(branch_hop, dt);
+	if(dt->ip2asn_port != 0 && branch_asn != 0){
+		int paths_asn = 0;
+		for(int j = 0; j < dt->dstcnt; j++) {
+			struct path *p = map_find(dt->dst2path, &dt->dstlist[j], NULL);
+			if(!p) continue;
+			if(dtrack_check_asn_in_path(p, branch_asn, dt)) paths_asn++;
+		}
+		float percentage_paths_asn = paths_asn/((float)dt->dstcnt);
+		logd(LOG_INFO,"%s: branch_asn=%d percentage=%.2f\n", __func__, 
+			branch_asn, percentage_paths_asn);
+		if(percentage_paths_asn > 0.8) return NULL;
 	}
 
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
@@ -751,8 +769,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int num_available_dsts = dt->dstcnt;
 	uint32_t *available_dsts = (uint32_t*)malloc(dt->dstcnt*sizeof(uint32_t));
 
-	for(int j = 0; j < dt->dstcnt; j++)
-		available_dsts[j] = dt->dstlist[j];
+	for(int j = 0; j < dt->dstcnt; j++) available_dsts[j] = dt->dstlist[j];
 
 	for(int j = 0; j < dt->dstcnt; j++) {
 
@@ -1042,6 +1059,8 @@ static uint32_t* uint32dup(uint32_t uint32) /* {{{ */
 	return uint32_ptr;
 } /* }}} */
 
+/* Returns the AS number of the ip_address using the port to connect
+	the ip2asn daemon. */
 int dtrack_get_asn_from_ip(char *ip_address, int port){
     int client_socket;
     struct sockaddr_in server_address;
@@ -1084,18 +1103,18 @@ int dtrack_get_asn_from_ip(char *ip_address, int port){
     return response;
 }
 
-int get_path_first_asn(struct path *path, struct dtrack *dt){
+int dtrack_get_path_first_asn(struct path *path, struct dtrack *dt){
 	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	int first_asn = 0;
 	for(int j = 0; j < path_length(path); j++) {
 		struct pathhop *hop = path_get_pathhop(path, j);
-		first_asn = get_hop_asn(hop, dt);
+		first_asn = dtrack_get_hop_asn(hop, dt);
 		if(first_asn > 0) break;
 	}
 	return first_asn;
 }
 
-int get_hop_asn(struct pathhop *hop, struct dtrack *dt){
+int dtrack_get_hop_asn(struct pathhop *hop, struct dtrack *dt){
 	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	int asn = 0;
 	for(int j = 0; j < pathhop_nifaces(hop); j++) {
@@ -1107,4 +1126,17 @@ int get_hop_asn(struct pathhop *hop, struct dtrack *dt){
 		if(asn > 0) break;
 	}
 	return asn;
+}
+
+int dtrack_check_asn_in_path(struct path *path, int target_asn, 
+		struct dtrack *dt){
+	
+	char ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	int asn = 0;
+	for(int j = 0; j < path_length(path); j++) {
+		struct pathhop *hop = path_get_pathhop(path, j);
+		asn = dtrack_get_hop_asn(hop, dt);
+		if(asn == target_asn) return 1;
+	}
+	return 0;
 }

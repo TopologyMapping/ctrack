@@ -407,7 +407,10 @@ int path_next_ttl(struct path *path, int max_path_length){
 		return curr_hop;
 	}
 	if(curr_hop == NEXT_PROBE_NO_REACHABILITY){
-		assert(path->length < max_path_length);
+		if(path->length <= max_path_length){ // Rare situation!
+			path->next_ttl_to_probe = 1;
+			return 0;
+		}
 		int delta = rand() % (max_path_length - path->length);
 		assert(delta >= 0);
 		path->next_ttl_to_probe = 0;
