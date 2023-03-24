@@ -84,6 +84,7 @@ struct group* group_create(uint32_t signature, uint8_t intersection_size,
   group->probes_sent = 0;
   group->changes_verified = 0;
   group->probes_in_transit = 0;
+  group->num_newpaths = 0;
   group->change_prob = (double)intersection_size/lcz_size;
   group->unsucc_probes_since_succ = 0;
 
@@ -288,6 +289,12 @@ int event_num_groups(struct event *event){
   return dlist_size(event->groups);
 }
 
+void event_newpath(struct event *ev, uint32_t dst){
+  struct group *group = map_find(ev->dst2group, &dst, NULL);
+  assert(group != NULL);
+  group->num_newpaths++;
+}
+
 struct group* event_get_group(struct event *event, int index){
   return (struct group*) dlist_get_index(event->groups, index);
 }
@@ -363,8 +370,9 @@ void event_log_group(struct event *ev, struct group* group){
   int num_ipaths_verified = dlist_size(group->ipaths_verified);
   int num_probes_sent = group->probes_sent;
   int num_changes_verified = group->changes_verified;
-  int num_nochanges_since_last_change = group->unsucc_probes_since_succ;
+  int num_unsucc_probes_since_succ = group->unsucc_probes_since_succ;
   int intersection_size = group->intersection_size;
+  int num_newpaths = group->num_newpaths;
   uint32_t signature = group->signature;
   double change_prob = group->change_prob;
 
@@ -372,10 +380,10 @@ void event_log_group(struct event *ev, struct group* group){
 
   char *timestr = event_ident_str();
   snprintf(outstr, MAX_CHAR_LOG_LINE, "group eventid=%" PRIu64 " log_time=%s intersection_size=%d "
-      "ipaths_not_probed=%d ipaths_verified=%d num_probes_sent=%d num_changes_verified=%d "
+      "ipaths_not_probed=%d ipaths_verified=%d new_paths=%d num_changes_verified=%d "
       "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u\n", ev->id, timestr,
-      intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_probes_sent, 
-      num_changes_verified, num_nochanges_since_last_change, change_prob, signature);
+      intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_newpaths,
+      num_changes_verified, num_unsucc_probes_since_succ, change_prob, signature);
   free(timestr);
 
   cyc_printf(ev->fd, outstr);
@@ -482,6 +490,20 @@ void event_log_end(struct event *ev){
   snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
 
   cyc_printf(ev->fd, outstr);
+
+}
+
+void event_log_asn_info(uint32_t dst, int branch_asn,
+  float percentage, int branch_ttl, struct cyclic *fd){
+  
+  char addr[INET_ADDRSTRLEN];
+  if(!inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
+
+  char *timestr = event_ident_str();
+  cyc_printf(fd, "event dst=%s log_time=%s branch_asn=%d "
+      "percentage_paths=%.2f branch_ttl=%d log_type=asn_info\n", 
+      addr, timestr, branch_asn, percentage, branch_ttl); 
+  free(timestr);
 
 }
 

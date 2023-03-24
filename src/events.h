@@ -58,6 +58,7 @@ struct group {
   int unsucc_probes_since_succ;
   double change_prob;
   int probes_in_transit;
+  uint32_t num_newpaths;
 };
 
 struct group* group_create(uint32_t signature, uint8_t intersection_size,
@@ -104,6 +105,7 @@ struct group* event_get_group(struct event *event, int index);
 void event_add_remap(struct event *event, uint32_t dst);
 void event_delete_remap(struct event *event, uint32_t dst);
 int event_is_pending_remap(struct event *event);
+void event_newpath(struct event *event, uint32_t dst);
 int event_cmp_int(void *v1, void *v2, void *dummy);
 void event_destroy(void *data);
 
@@ -112,6 +114,7 @@ void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_verified(struct event *ev);
 void event_log_build(struct event *ev);
 void event_log_end(struct event *ev);
-
+void event_log_asn_info(uint32_t ev, int branch_asn, float percentage, 
+    int branch_ttl, struct cyclic *fd);
 
 #endif

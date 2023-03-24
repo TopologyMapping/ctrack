@@ -566,6 +566,10 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		pthread_mutex_unlock(&dt->mutex);
 		return;
 	}
+	
+	if(!map_find(dt->retrace_all, &dst, NULL)){
+		event_newpath(dt->routing_event_curr, dst);
+	} 
 
 	/* Routing events are sequential, thus all probes must return
 		before DTrack go to the next routing event.	*/
@@ -758,6 +762,8 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		float percentage_paths_asn = paths_asn/((float)dt->dstcnt);
 		logd(LOG_INFO,"%s: branch_asn=%d percentage=%.2f\n", __func__, 
 			branch_asn, percentage_paths_asn);
+		event_log_asn_info(dst, branch_asn, percentage_paths_asn, 
+			lcz_hops_old[0], dt->eventsfd);
 		if(percentage_paths_asn > 0.8) return NULL;
 	}
 
