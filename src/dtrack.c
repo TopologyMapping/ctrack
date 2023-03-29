@@ -551,6 +551,14 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	int status = DTRACK_PROBE_STATUS_MATCH;
 	if(path_check_change(p, ttl, flowid, answer_ip)) {
 		status = DTRACK_PROBE_STATUS_CHANGE;
+
+		// Log if verification probe discovered a change that dtrack missed!
+		if(!map_find(dt->retrace_all, &dst, NULL) && id != NO_ROUTING_EVENT){
+			logd(LOG_INFO, "%s: newpath found for: %s (%d)\n", __func__, dst_str,
+				map_count(dt->retrace_all));
+			event_newpath(dt->routing_event_curr, dst);
+		} 
+
 		char *timestr = dtrack_ident_str();
 		dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
 		free(timestr);
@@ -566,10 +574,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		pthread_mutex_unlock(&dt->mutex);
 		return;
 	}
-	
-	if(!map_find(dt->retrace_all, &dst, NULL)){
-		event_newpath(dt->routing_event_curr, dst);
-	} 
 
 	/* Routing events are sequential, thus all probes must return
 		before DTrack go to the next routing event.	*/
