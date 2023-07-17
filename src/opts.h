@@ -22,7 +22,7 @@ struct opts {
 	int min_probe_period;
 	/* maximum path inter-probing period, in seconds (-M) */
 	int max_probe_period;
-	/* remapping tools to use (-T) */
+	/* remapping tools -- composed by -p, -r and -y */
 	int remap_tools;
 	/* file containing path stability history for NN4 (-s) */
 	char *nn4_fn;
@@ -34,6 +34,8 @@ struct opts {
 	char *scamper_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
+	/* path to fast_mda executable (-y) */
+	char *fastmda_path;
 	/* path to the lock file (-f) */
 	char *lockfile_path;
 	/* lock file (-f, like above) */

@@ -64,7 +64,7 @@ struct confirm {
 	struct sender *sender;
 	struct pavl_table *events;
 	struct pavl_table *queries;
-	int tool;
+	int tools;
 };
 
 struct event {
@@ -104,21 +104,21 @@ static int query_cmp(const void *a, const void *b, void *dummy);
 static uint16_t confirm_data_pack(uint8_t ttl, uint8_t flowid);
 static void confirm_data_unpack(uint16_t data, uint8_t *ttl, uint8_t *flowid);
 
-static uint16_t get_id2checksum(int flowid, int tool);
+static uint16_t get_id2checksum(int flowid, int tools);
 static char * confirm_ident_str(void);
 
 
 /*****************************************************************************
  * public functions
  ****************************************************************************/
-struct confirm * confirm_create(const char *device, uint16_t icmpid, int tool) /* {{{ */
+struct confirm * confirm_create(const char *device, uint16_t icmpid, int tools) /* {{{ */
 {
 	struct confirm *confirm;
 
 	confirm = malloc(sizeof(struct confirm));
 	if(!confirm) logea(__FILE__, __LINE__, NULL);
 	confirm->icmpid = icmpid;
-	confirm->tool;
+	confirm->tools = tools;
 
 	confirm->events = pavl_create(event_cmp, NULL, NULL);
 	if(!confirm->events) goto out;
@@ -195,8 +195,8 @@ void confirm_query(struct confirm *confirm, struct confirm_query *query) { /* {{
 /*****************************************************************************
  * static functions
  ****************************************************************************/
-static uint16_t get_id2checksum(int flowid, int tool){
-	if(tool | PROBER_REMAP_SCAMPER){
+static uint16_t get_id2checksum(int flowid, int tools){
+	if(tools | PROBER_REMAP_SCAMPER || tools | PROBER_REMAP_FAST_MDA){
 		return flowid; // in scamper, flowid == checksum
 	}
 	return id2checksum[flowid];
@@ -460,7 +460,7 @@ static void event_run_sendpacket(struct confirm *conf, struct event *ev)
 {
 	uint16_t data;
 	struct confirm_query *query = ev->query;
-	uint16_t checksum = get_id2checksum(query->flowid, conf->tool);
+	uint16_t checksum = get_id2checksum(query->flowid, conf->tools);
 	assert(ev->type == EVENT_SENDPACKET);
 
 	data = confirm_data_pack(query->ttl, query->flowid);

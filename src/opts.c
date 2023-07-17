@@ -32,6 +32,7 @@ printf("		 -s FILE -S SECS -p PATH\n");
 printf("		 [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
 printf("		 [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
 printf("		 [-H FLOAT] [-G]\n");
+printf("		 -y or -p is required\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -40,11 +41,12 @@ printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
 printf("\t-L\t\tinclude remapping costs in probing budget [default=false]\n");
 printf("\t-m SECS\t\tprobe paths at most every SECS.\n");
 printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
-printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 scamper, 2 both).\n");
+//printf("\t-T TOOLS\tremap tools (0 remaprt, 1 scamper [def], 2 fast-mda\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
-printf("\t-p PATH\t\tpath to Scamper executable.\n");
+printf("\t-p PATH\t\tpath to scamper executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
+printf("\t-y PATH\t\tpath to fastmda executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
 printf("\t-x ID\t\tICMP base ID used in detection probes: # used [base,base+3].\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
@@ -68,7 +70,7 @@ printf("\t-N Port\t\tPort to send IP to IP2ASN daemon.\n");
 struct opts * opts_parse(int argc, char **argv)
 {
 	unsigned char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:I:GFZ:U:K:N:";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:y:f:x:C:o:PR:H:tA:I:GFZ:U:K:N:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -80,12 +82,13 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->budget_control = 0;
 	opts->min_probe_period = 0;
 	opts->max_probe_period = 0;
-	opts->remap_tools = PROBER_REMAP_REMAPRT;
+	opts->remap_tools = 0;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
 	opts->skip_tracking = 0;
 	opts->scamper_path = NULL;
 	opts->remaprt_path = NULL;
+	opts->fastmda_path = NULL;
 	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
 	opts->lockfile_fd = -1;
 	opts->icmpid = getpid();
@@ -135,22 +138,6 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period = atoi(optarg);
 			if(opts->max_probe_period <= 0) goto out_eval;
 			break;
-		case 'T':
-			switch(atoi(optarg)) {
-			case 0:
-				opts->remap_tools = PROBER_REMAP_REMAPRT;
-				break;
-			case 1:
-				opts->remap_tools = PROBER_REMAP_SCAMPER;
-				break;
-			case 2:
-				opts->remap_tools = PROBER_REMAP_REMAPRT |
-						PROBER_REMAP_SCAMPER;
-				break;
-			default:
-				goto out_eval;
-			}
-			break;
 		case 's':
 			opts->nn4_fn = strdup(optarg);
 			if(!opts->nn4_fn) logea(__FILE__, __LINE__, NULL);
@@ -161,15 +148,22 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'p':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->scamper_path = strdup(optarg);
+			opts->remap_tools |= PROBER_REMAP_SCAMPER;
 			if(!opts->scamper_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'r':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->remaprt_path = strdup(optarg);
+			opts->remap_tools |= PROBER_REMAP_REMAPRT;
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
+		case 'y':
+			if(access(optarg, R_OK | X_OK)) goto out_eval;
+			opts->fastmda_path = strdup(optarg);
+			opts->remap_tools |= PROBER_REMAP_FAST_MDA;
+			if(!opts->fastmda_path) logea(__FILE__, __LINE__,NULL);
+			break;
 		case 'f':
-			printf("%s",optarg);
 			assert(opts->lockfile_path);
 			free(opts->lockfile_path);
 			opts->lockfile_path = strdup(optarg);
@@ -242,7 +236,8 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period == 0 ||
 			opts->nn4_fn == NULL ||
 			opts->nn4_prediction_horizon == 0 ||
-			opts->scamper_path == NULL) goto out_destroy;
+			!(opts->remap_tools & PROBER_REMAP_FAST_MDA ||
+			opts->remap_tools & PROBER_REMAP_REMAPRT)) goto out_destroy;
 
 	return opts;
 

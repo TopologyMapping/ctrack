@@ -34,7 +34,7 @@ static void * dtrack_thread(void * vtrack);
 static void * dtrack_thread_alloc(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
-static void dtrack_retrace_enqueue(struct dtrack *dt, int tools,
+static void dtrack_retrace_enqueue(struct dtrack *dt, int tool,
 	uint32_t dst, uint8_t ttl, const char *timestr);
 
 static void dtrack_retrace_next(struct dtrack *dt);
@@ -115,7 +115,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->ip2asn_port = opts->ip2asn_port;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
-	logd(LOG_INFO, "%s tool=%d\n", __func__, opts->remap_tools);
+	logd(LOG_INFO, "%s tools=%d\n", __func__, opts->remap_tools);
 	dt->flags = 0;
 	dt->routing_event_module = opts->routing_event_module;
 	if(opts->skip_tracking) dt->flags |= DTRACK_FLAG_STOP;
@@ -206,8 +206,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
 			char *tstr = dtrack_ident_str();
-			dtrack_retrace_enqueue(dt, PROBER_REMAP_SCAMPER,
-				dt->dstlist[i], 0, tstr);
+			dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[i], 0, tstr);
 			free(tstr);
 		}
 		pthread_mutex_lock(&dt->mutex);
@@ -627,23 +626,25 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	assert(req && (tool & req->request) && (tool & req->pending));
 
 	if(tool == PROBER_REMAP_REMAPRT) {
-		//struct path *oldpath = map_find(dt->dst2path, &dst, NULL);
-		//path_fix_src(newpath, oldpath);
 		dtrack_store_path(dt, newpath, req->timestr, "remaprt", nprobes);
-	} else {
+	} else if(tool == PROBER_REMAP_SCAMPER) {
 		dtrack_store_path(dt, newpath, req->timestr, "scamper", nprobes);
+	} else if(tool == PROBER_REMAP_FAST_MDA) {
+		dtrack_store_path(dt, newpath, req->timestr, "fastmda", nprobes);
 	}
 	req->pending &= ~tool;
 
-	if((req->request & PROBER_REMAP_SCAMPER) &&
+	if((req->request == PROBER_REMAP_SCAMPER) &&
 			(tool != PROBER_REMAP_SCAMPER)) goto out;
+	if((req->request == PROBER_REMAP_FAST_MDA) &&
+			(tool != PROBER_REMAP_FAST_MDA)) goto out;
 
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
 
-	assert(oldpath || tool == PROBER_REMAP_SCAMPER); /* first run */
+	assert(oldpath || tool != 0); /* first run */
 
 	// Detect routing event only if the remapping is not from a routing event
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
@@ -771,6 +772,9 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		if(percentage_paths_asn > 0.8) return NULL;
 	}
 
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+	logd(LOG_INFO,"%s: %s %d\n", __func__, dst_str, dt->next_routing_event_id);
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
 	if(!ev) return NULL;
@@ -852,19 +856,14 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
 
 	struct path *p = map_find(dt->dst2path, &(dst), NULL);
-	assert(p || tools == PROBER_REMAP_SCAMPER);
+	assert(p || tools != 0);
 
 	struct probereq *req;
-	if(tools == PROBER_REMAP_SCAMPER || path_length(p) <= 4) {
-		req = prober_request_create(PROBER_REMAP_SCAMPER,
-			dst, ttl /*ignored*/, timestr, NULL);
-
-	} else {
-		assert(PROBER_REMAP_REMAPRT & tools);
-		char *hopstr = path_tohopstr(p);
-		req = prober_request_create(tools, dst, ttl, timestr, hopstr);
-		free(hopstr);
-	}
+	char *hopstr = NULL;
+	if(PROBER_REMAP_REMAPRT & tools) 
+		hopstr = path_tohopstr(p);
+	req = prober_request_create(tools, dst, ttl, timestr, hopstr);
+	if(hopstr) free(hopstr);
 
 	map_assert_insert(dt->retrace_all, &(req->dst), req);
 
@@ -1104,7 +1103,7 @@ int dtrack_get_asn_from_ip(char *ip_address, int port){
         logd(LOG_INFO, "Failed to receive asn udp packet!");
         return 0;
     }
-    logd(LOG_INFO,"%s: ip=%s buffer=%s\n", __func__, ip_address, buffer);
+    //logd(LOG_INFO,"%s: ip=%s buffer=%s\n", __func__, ip_address, buffer);
 
     // Parse the response
     int response = atoi(buffer);
@@ -1132,7 +1131,7 @@ int dtrack_get_hop_asn(struct pathhop *hop, struct dtrack *dt){
 		if(ip == UINT32_MAX) continue;
 		inet_ntop(AF_INET, &ip, ip_str, INET_ADDRSTRLEN);
 		asn = dtrack_get_asn_from_ip(ip_str, dt->ip2asn_port);
-		logd(LOG_INFO,"%s: %s %d\n", __func__, ip_str, asn);
+		//logd(LOG_INFO,"%s: %s %d\n", __func__, ip_str, asn);
 		if(asn > 0) break;
 	}
 	return asn;

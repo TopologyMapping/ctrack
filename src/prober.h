@@ -19,7 +19,8 @@ struct probereq {
 
 enum remapper {
 	PROBER_REMAP_REMAPRT = 1,
-	PROBER_REMAP_SCAMPER = 2
+	PROBER_REMAP_SCAMPER = 2,
+	PROBER_REMAP_FAST_MDA = 4
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
