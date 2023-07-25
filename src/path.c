@@ -796,7 +796,7 @@ char * pathhop_tostr_short(const struct pathhop *h) /* {{{ */
 
 	out_bufsz:
 	logd(LOG_WARN, "%s:%d: bufsz == 0.\n", __FILE__, __LINE__);
-	sprintf(buf, "255.255.255.255:0:0.00,0.00,0.00,0.00:");
+	sprintf(buf, "255.255.255.255");
 	return buf;
 } /* }}} */
 

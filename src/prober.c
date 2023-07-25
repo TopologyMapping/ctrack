@@ -66,7 +66,7 @@ struct prober * prober_create(const struct opts *opts, /* {{{ */
 	prober->cb_data = cb_data;
 	prober->initial_ttl = opts->initial_ttl;
 	prober->scamper_port = opts->scamper_port;
-	prober->probing_rate = opts->budget_control ? SCAMPER_MAX_RATE : opts->probing_budget;
+	prober->probing_rate = opts->budget_control ? opts->probing_budget : SCAMPER_MAX_RATE;
 	prober->confirm = confirm_create(opts->iface, opts->icmpid, PROBER_REMAP_SCAMPER);
 	
 	prober->scamper_path = NULL;
@@ -150,7 +150,7 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 	inet_ntop(AF_INET, &(q->dst), dstaddr, INET_ADDRSTRLEN);
 	inet_ntop(AF_INET, &(q->ip), ipaddr, INET_ADDRSTRLEN);
 
-	logd(LOG_EXTRA, "query dst %s ttl %d flowid %d -> %s\n", dstaddr,
+	logd(LOG_EXTRA, "%s query dst %s ttl %d flowid %d -> %s\n", __func__, dstaddr,
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;

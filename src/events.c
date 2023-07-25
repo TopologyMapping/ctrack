@@ -262,11 +262,13 @@ void event_update(struct event *event, uint32_t dst, int status){
   }
   group->change_prob = (double)group->changes_verified/group->probes_sent;
   
-  if((group->unsucc_probes_since_succ >= MAX_UNSUCC_PROBES_SEQ &&
-      group->probes_sent >= MIN_PROBES_SENT_PER_GROUP) || 
-      !dlist_size(group->ipaths)) 
+  // if((group->unsucc_probes_since_succ >= MAX_UNSUCC_PROBES_SEQ &&
+  //     group->probes_sent >= MIN_PROBES_SENT_PER_GROUP) || 
+  //     !dlist_size(group->ipaths)) 
+  if(!dlist_size(group->ipaths)) {
     event_set_group_verified(event, group);
-
+  }
+  
   event->pending_probes--;
 }
 
@@ -433,7 +435,19 @@ void event_log_remap(struct event *ev, uint32_t dst_ipath){
   cyc_printf(ev->fd, outstr);
 }
 
-void event_log_build(struct event *ev){
+int event_is_equal(struct event *ev1, struct event *ev2){
+  if(ev1->lcz_size != ev2->lcz_size) return 0;
+
+  for(int i=0; i < ev1->lcz_size; i++){
+    logd(LOG_INFO,"%s: hop=%d ev_hop=%s evt_hop=%s\n", __func__, i, 
+        ev1->hops_lcz[i].hopstr, ev2->hops_lcz[i].hopstr);
+    if(strcmp(ev1->hops_lcz[i].hopstr, ev2->hops_lcz[i].hopstr) != 0) 
+      return 0;
+  }
+  return 1;
+}
+
+void event_log_build(struct event *ev, char *mod){
 
   if(!ev->fd) return;
 
@@ -456,7 +470,7 @@ void event_log_build(struct event *ev){
         hl->idx, hl->probes_sent, hl->hopstr); 
     snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   }
-  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=build\n", outstr);
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=%s\n", outstr, mod);
   snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   cyc_printf(ev->fd, outstr);
 }

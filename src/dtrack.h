@@ -44,6 +44,7 @@ struct dtrack {
 	struct pavl_map *retrace_all;
 	struct pavl_map *retrace_curr;
 	struct dlist *retrace_fifo;
+	struct dlist *retrace_fifo_ev;
 
 	/* topology data: */
 	struct pavl_map *dst2path;
@@ -61,6 +62,7 @@ struct dtrack {
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
 	struct cyclic *eventsfd;
+
 
 	/* threading: */
 	pthread_t thread;

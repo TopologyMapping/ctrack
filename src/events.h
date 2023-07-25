@@ -107,12 +107,13 @@ void event_delete_remap(struct event *event, uint32_t dst);
 int event_is_pending_remap(struct event *event);
 void event_newpath(struct event *event, uint32_t dst);
 int event_cmp_int(void *v1, void *v2, void *dummy);
+int event_is_equal(struct event *ev1, struct event *ev2);
 void event_destroy(void *data);
 
 /*logs*/
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_verified(struct event *ev);
-void event_log_build(struct event *ev);
+void event_log_build(struct event *ev, char *mod);
 void event_log_end(struct event *ev);
 void event_log_asn_info(uint32_t ev, int branch_asn, float percentage, 
     int branch_ttl, struct cyclic *fd);

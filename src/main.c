@@ -63,7 +63,7 @@ void wait_forever(void)
 
 int main(int argc, char **argv)
 {
-	logd(LOG_INFO, "ctrack v1.4\n");
+	logd(LOG_INFO, "ctrack\n");
 
 	srand48(time(NULL));
 
@@ -77,7 +77,7 @@ int main(int argc, char **argv)
 	strcat(log_name, "dtrack.log.txt.");
 	strcat(log_name, opts->iface);
 
-	log_init(LOG_EXTRA, log_name, 1, 1024*1024*1024);
+	log_init(LOG_EXTRA, log_name, 10, 1024*1024*1024);
 
 	opts->lockfile_fd = open(opts->lockfile_path, O_RDWR | O_CREAT, 0600);
 	if(opts->lockfile_fd < 0) goto out_opts;

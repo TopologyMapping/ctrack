@@ -509,6 +509,10 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 		goto out;
 	}
 
+	char addr[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &query->dst, addr, INET_ADDRSTRLEN)) goto out;
+	logd(LOG_EXTRA, "%s: answer for %s\n", __func__, addr);
+
 	query->ip = ev->query->ip;
 	query->answertime = ev->query->answertime;
 	confirm_query_destroy(ev->query);
