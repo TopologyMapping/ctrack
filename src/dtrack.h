@@ -44,7 +44,7 @@ struct dtrack {
 	struct pavl_map *retrace_all;
 	struct pavl_map *retrace_curr;
 	struct dlist *retrace_fifo;
-	struct dlist *retrace_fifo_ev;
+	struct dlist *retrace_fifo_events;
 
 	/* topology data: */
 	struct pavl_map *dst2path;
@@ -63,12 +63,13 @@ struct dtrack {
 	struct cyclic *probefd;
 	struct cyclic *eventsfd;
 
-
 	/* threading: */
 	pthread_t thread;
+	pthread_t thread_events;
 	pthread_mutex_t mutex;
 
 	/* routing event: */
+	struct dlist *events_fifo;
 	struct dlist *routing_event_waiting;
 	struct dlist *routing_event_remapping;
 	struct event *routing_event_curr;
@@ -81,6 +82,7 @@ struct dtrack {
 struct ifinfo {
 	int refs;
 	struct timespec tstamp;
+	struct pavl_map *dst2path; 
 };
 
 struct dtrack * dtrack_create(struct opts *opts);
