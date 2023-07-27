@@ -34,6 +34,11 @@ struct ipath* ipath_create(uint32_t dst){
 void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx, 
     uint8_t flowid, uint8_t idx_event, uint32_t intersect_ip){
   if(ipath->intersection_size == MAX_LCZ_HOPS) return;
+  
+  for(int i=0; i < ipath->intersection_size; i++){
+    if(ipath->hops_ipath[i].idx == idx) return;
+  }
+
   uint8_t candidate_id = ipath->intersection_size;
   ipath->hops_ipath[candidate_id].idx = idx;
   ipath->hops_ipath[candidate_id].flowid = flowid;
@@ -154,11 +159,18 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
   return event;
 }
 
-void event_add_ipath(struct event *event, struct ipath *ipath){
+void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl, uint8_t cflowid,
+    uint8_t lcz_ttl, uint32_t intersect_ip){
   
-  // Ipath already in event
-  if(map_find(event->dst2group, &ipath->dst, NULL)) return;
+  struct ipath *ipath = map_find(event->dst2group, &dst, NULL);
+  if(ipath){
+    ipath_add_hop_to_ipath(ipath, cttl, cflowid, lcz_ttl, intersect_ip);	
+    return;
+  } 
 
+  ipath = ipath_create(dst);
+  ipath_add_hop_to_ipath(ipath, cttl, cflowid, lcz_ttl, intersect_ip);	
+  
   struct group *group = dlist_search(event->groups, 
       &ipath->signature, group_cmp_int, NULL);
 

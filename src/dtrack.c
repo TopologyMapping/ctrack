@@ -49,8 +49,8 @@ static void dtrack_retrace_next(struct dtrack *dt);
 
 static void dtrack_check_update_rates(struct dtrack *dt);
 
-static void dtrack_iface_add(struct dtrack *dt, const struct path *p);
-static void dtrack_iface_delete(struct dtrack *dt, const struct path *p);
+static void dtrack_iface_add(struct dtrack *dt, struct path *p);
+static void dtrack_iface_delete(struct dtrack *dt, struct path *p);
 static void dtrack_iface2info_free(void *iface, void *info, void *dummy);
 
 static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
@@ -743,10 +743,11 @@ static void * dtrack_events_thread(void * vtrack){
 	struct timespec one_second = {1, 0};
 
 	while(!(dt->flags & DTRACK_FLAG_STOP)) {
+		
+		pthread_mutex_lock(&dt->mutex);
 		dtrack_log_line(__func__, __LINE__, "begin event processing");
 		logd(LOG_INFO,"%s: events_fifo=%d\n", __func__, dlist_size(dt->events_fifo));
 
-		pthread_mutex_lock(&dt->mutex);
 		if(dlist_size(dt->events_fifo) == 0){
 			pthread_mutex_unlock(&dt->mutex);
 			nanosleep(&one_second, NULL);	
@@ -820,91 +821,54 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
 
-	/* Remove events that may occur in the origin. */
+	// Ignore event if branch hop is intersected by many paths (close to origin)
 	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
-	int branch_asn = dtrack_get_hop_asn(branch_hop, dt);
-	if(dt->ip2asn_port != 0 && branch_asn != 0){
-		double perc = dtrack_percentage_paths_asn(dt, branch_asn);
-		if(perc > 0.8) return NULL;
-		event_log_asn_info(dst, branch_asn, perc, lcz_hops_old[0], dt->eventsfd);
+	for(int j = 0; j < pathhop_nifaces(branch_hop); j++) {
+		struct iface *iface = pathhop_get_iface(branch_hop,j);
+		struct ifinfo *info = map_find(dt->iface2info, iface, NULL);
+		double frac_paths = info->refs/(double)dt->dstcnt;
+		if(frac_paths > 0.8) return NULL;
 	}
 
-	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
-	logd(LOG_INFO,"%s: %s %d\n", __func__, dst_str, dt->next_routing_event_id);
-	
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
-
 	if(!ev) return NULL;
 	if(dtrack_check_duplicate_event(dt, ev)) return NULL;
 	dt->next_routing_event_id++;
 
-	int num_available_dsts = dt->dstcnt;
-	uint32_t *available_dsts = (uint32_t*)malloc(dt->dstcnt*sizeof(uint32_t));
+	// Parses each hop of the LCZ
+	for(int i = 1; i < lcz_len_old; i++){ // i=1 skips branch
 
-	for(int j = 0; j < dt->dstcnt; j++) available_dsts[j] = dt->dstlist[j];
+		// Skips join if the size of LCZ did not change
+		if(lcz_len_new == lcz_len_old && i == lcz_len_old-1)
+			continue;
+		
+		int lcz_ttl = lcz_hops_old[i];
+		struct pathhop *hop = path_get_pathhop(lcz_path, lcz_ttl);
+		if(!hop) {
+			assert(path_length(lcz_path) == lcz_ttl);
+			continue;			
+		}
+		
+		// Parses each iface of the hop
+		for(int j = 0; j < pathhop_nifaces(hop); j++) {
+			struct iface *iface_lcz = pathhop_get_iface(hop, j);
+			struct ifinfo *info = map_find(dt->iface2info, iface_lcz, NULL);
+			uint32_t ip = iface_ip(iface_lcz);
 
-	for(int j = 0; j < dt->dstcnt; j++) {
-
-		int random_dst_idx = rand()%(num_available_dsts);
-		uint32_t random_dst = available_dsts[random_dst_idx];
-		available_dsts[random_dst_idx] = available_dsts[num_available_dsts-1];
-		num_available_dsts--;
-
-		struct path *random_path = map_find(dt->dst2path, &random_dst, NULL);
-		if((random_dst == dst) || !random_path) continue;
-		// Skip if the destination is already being re-traced
-
-		char random_dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
-		inet_ntop(AF_INET, &random_dst, random_dst_str, INET_ADDRSTRLEN);
-
-		uint8_t candidate_idx = 0;
-		uint8_t candidate_flowid = 0;
-
-		struct ipath *ipath = ipath_create(random_dst);
-		if(!ipath) return NULL;
-
-		for(int i = 1; i < lcz_len_old; i++) { // i=1 skips branch
-
-			// Skips join if the size of LCZ did not change
-			if(lcz_len_new == lcz_len_old && i == lcz_len_old-1)
-				continue;
-
-			int lcz_ttl = lcz_hops_old[i];
-			struct pathhop *hop = path_get_pathhop(lcz_path, lcz_ttl);
-			if(!hop){
-				assert(path_length(lcz_path) == lcz_ttl);
-				continue;
+			// Process each path that intersects the iface
+			struct pavl_map_trav trav;
+			struct path *ipath = map_t_first(&trav, info->dst2path, NULL);
+			for(; ipath; ipath = map_t_next(&trav, NULL)) {
+				struct iface *iface_ipath = iface_from_ip(ipath, ip);
+				assert(iface_ipath);	
+				uint8_t candidate_flowid = iface_random_flowid(iface_ipath);
+				uint8_t candidate_ttl = iface_ttl(iface_ipath);
+				ev_add_ipath_info(ev, dst, candidate_ttl, candidate_flowid,
+					lcz_ttl, ip);				
 			}
-			if(pathhop_star(hop)) continue;
-
-			uint32_t intersect_ip = path_hop_intersection(random_path, hop);
-			if(intersect_ip == UINT32_MAX) continue;
-
-			struct iface *iface = iface_ip(random_path, intersect_ip);
-			candidate_flowid = iface_random_flowid(iface);
-			candidate_idx = iface_ttl(iface);
-			ipath_add_hop_to_ipath(ipath, candidate_idx, candidate_flowid,
-				lcz_ttl, intersect_ip);
 		}
-
-		if(ipath_get_intersection_size(ipath) == 0){
-			ipath_destroy(ipath);
-			continue;
-		}
-
-		if(map_find(dt->retrace_all, &random_dst, NULL)){
-			event_log_ipath(ev, ipath, IPATH_ALREADY_QUEUED);
-			ipath_destroy(ipath);
-			continue;
-		}
-		event_log_ipath(ev, ipath, IPATH_NOT_QUEUED);
-		event_add_ipath(ev, ipath);
 	}
-	event_log_build(ev, "build");
-	free(available_dsts);
-	return ev;
 }
 
 void dtrack_check_events(struct dtrack *dt, uint32_t dst){
@@ -1044,7 +1008,7 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 } /* }}} */
 
 static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
-		const struct path *p)
+		struct path *p)
 {
 	struct pavl_traverser t;
 	struct iface *i, *newif;
@@ -1067,7 +1031,7 @@ static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
 } /* }}} */
 
 static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
-		const struct path *p)
+		struct path *p)
 {
 	struct pavl_traverser t;
 	struct iface *i, *oldif;

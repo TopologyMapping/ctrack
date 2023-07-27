@@ -94,7 +94,8 @@ struct event {
 struct event* event_create(struct path *lcz_path, uint32_t dst, 
     int *lcz_hops_old, uint8_t lcz_size, uint64_t id, char *path_enq_time, 
     struct cyclic *fd);
-void event_add_ipath(struct event *event, struct ipath *ipath);
+void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl, 
+    uint8_t cflowid, uint8_t lcz_ttl, uint32_t intersect_ip);
 void event_pop_ipath_info(struct event *event, uint32_t *dst, 
     uint8_t *idx_ipath, uint8_t *flowid);
 void event_update(struct event *event, uint32_t dst, int status);

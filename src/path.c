@@ -372,6 +372,11 @@ uint32_t pathhop_get_iface_ip_from_hop(struct pathhop *hop, int iface_num){
 	return iface->ip;
 }
 
+struct iface* pathhop_get_iface(struct pathhop *hop, int iface_num){
+	struct iface *iface = hop->ifaces[iface_num];
+	return iface;
+}
+
 int pathhop_nifaces(struct pathhop *hop){
 	return hop->nifaces;
 }
@@ -1031,7 +1036,8 @@ static struct iface * iface_create_str(const char *buf, /* {{{ */
 } /* }}} */
 
 int iface_ttl(const struct iface *iface) { return iface->ttl; }
-struct iface* iface_ip(struct path *p, uint32_t ip){ return pavl_find(p->ifaces,&ip); }
+struct iface* iface_from_ip(struct path *p, uint32_t ip){ return pavl_find(p->ifaces, &ip); }
+uint32_t iface_ip(struct iface *iff){ return iff->ip; }
 
 int iface_random_flowid(const struct iface *iface) { /* {{{ */
 	int i = drand48() * iface->nflowids;
