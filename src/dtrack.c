@@ -154,7 +154,8 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->pending_probes = 0;
 
 	dt->iface2info = map_create(iface_cmp_ip_ttl_data, NULL, NULL);
-	if(!dt->iface2info) goto out_retrace_curr;
+	dt->iface2infoev = map_create(iface_cmp_ip_data, NULL, NULL);
+	if(!dt->iface2info || dt->iface2infoev) goto out_retrace_curr;
 	dt->dst2path = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->dst2path) goto out_iface2info;
 	dt->pathdb = pathdb_create(opts->num_path_aliases);
@@ -280,6 +281,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	out_iface2info:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	map_destroy(dt->iface2info, NULL);
+	map_destroy(dt->iface2infoev, NULL);
 	out_retrace_curr:
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	map_destroy(dt->retrace_curr, NULL);
@@ -323,6 +325,7 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	pathdb_destroy(dt->pathdb);
 	map_destroy(dt->dst2path, dtrack_dst2path_free);
 	map_destroy(dt->iface2info, dtrack_iface2info_free);
+	map_destroy(dt->iface2infoev, dtrack_iface2info_free);
 	map_destroy(dt->retrace_curr, prober_request_destroy_map);
 	dlist_destroy(dt->retrace_fifo, free);
 	dlist_destroy(dt->retrace_fifo_events, free);
@@ -825,7 +828,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
 	for(int j = 0; j < pathhop_nifaces(branch_hop); j++) {
 		struct iface *iface = pathhop_get_iface(branch_hop,j);
-		struct ifinfo *info = map_find(dt->iface2info, iface, NULL);
+		struct ifinfoev *info = map_find(dt->iface2infoev, iface, NULL);
 		double frac_paths = info->refs/(double)dt->dstcnt;
 		if(frac_paths > 0.8) return NULL;
 	}
@@ -853,7 +856,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		// Parses each iface of the hop
 		for(int j = 0; j < pathhop_nifaces(hop); j++) {
 			struct iface *iface_lcz = pathhop_get_iface(hop, j);
-			struct ifinfo *info = map_find(dt->iface2info, iface_lcz, NULL);
+			struct ifinfoev *info = map_find(dt->iface2infoev, iface_lcz, NULL);
 			uint32_t ip = iface_ip(iface_lcz);
 
 			// Process each path that intersects the iface
@@ -1012,8 +1015,25 @@ static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
 {
 	struct pavl_traverser t;
 	struct iface *i, *newif;
+
+	// For per-link probing
 	for(i = pavl_t_first(&t, path_interfaces(p)); i; i= pavl_t_next(&t)) {
 		struct ifinfo *info = map_find(dt->iface2info, i, NULL);
+		if(!info) {
+			newif = iface_create_copy(i);
+			if(!newif) logea(__FILE__, __LINE__, NULL);
+			info = malloc(sizeof(struct ifinfo));
+			if(!info) logea(__FILE__, __LINE__, NULL);
+			info->refs = 0;
+			map_assert_insert(dt->iface2info, newif, info);
+		}
+		info->refs++;
+		info->tstamp = path_tstamp(p);
+	}
+
+	// For per-link probing
+	for(i = pavl_t_first(&t, path_interfaces(p)); i; i= pavl_t_next(&t)) {
+		struct ifinfoev *info = map_find(dt->iface2infoev, i, NULL);
 		if(!info) {
 			newif = iface_create_copy(i);
 			if(!newif) logea(__FILE__, __LINE__, NULL);
@@ -1021,12 +1041,12 @@ static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
 			info->dst2path = map_create(map_cmp_uint32, NULL, NULL);
 			if(!info) logea(__FILE__, __LINE__, NULL);
 			info->refs = 0;
-			map_assert_insert(dt->iface2info, newif, info);
+			map_assert_insert(dt->iface2infoev, newif, info);
 		}
 		info->refs++;
-		info->tstamp = path_tstamp(p);
 		map_assert_insert(info->dst2path, path_dstptr(p), p);
-	}
+	}	
+
 	return;
 } /* }}} */
 
@@ -1036,8 +1056,22 @@ static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
 	struct pavl_traverser t;
 	struct iface *i, *oldif;
 	
+	// For per-link probing
 	for(i = pavl_t_first(&t, path_interfaces(p)); i; i = pavl_t_next(&t)) {
 		struct ifinfo *info = map_find(dt->iface2info, i,
+				(const void **)&oldif);
+		assert(info);
+		info->refs--;
+		if(info->refs == 0) {
+			map_assert_delete(dt->iface2info, oldif);
+			iface_destroy(oldif);
+			free(info);
+		}
+	}
+
+	// For per-link probing
+	for(i = pavl_t_first(&t, path_interfaces(p)); i; i = pavl_t_next(&t)) {
+		struct ifinfoev *info = map_find(dt->iface2infoev, i,
 				(const void **)&oldif);
 		assert(info);
 		info->refs--;
@@ -1045,7 +1079,7 @@ static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
 		if(info->refs == 0) {
 			assert(map_count(info->dst2path) == 0);
 			map_destroy(info->dst2path, NULL);
-			map_assert_delete(dt->iface2info, oldif);
+			map_assert_delete(dt->iface2infoev, oldif);
 			iface_destroy(oldif);
 			free(info);
 		}

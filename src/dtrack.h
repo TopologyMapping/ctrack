@@ -49,6 +49,7 @@ struct dtrack {
 	/* topology data: */
 	struct pavl_map *dst2path;
 	struct pavl_map *iface2info;
+	struct pavl_map *iface2infoev;
 	struct pathdb *pathdb;
 
 	/* helper modules: */
@@ -82,6 +83,10 @@ struct dtrack {
 struct ifinfo {
 	int refs;
 	struct timespec tstamp;
+};
+
+struct ifinfoev{
+	int refs;
 	struct pavl_map *dst2path; 
 };
 
