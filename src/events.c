@@ -35,6 +35,7 @@ void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx,
     uint8_t flowid, uint8_t idx_event, uint32_t intersect_ip){
   if(ipath->intersection_size == MAX_LCZ_HOPS) return;
   
+  //printf("adding %d %d %d %d\n", idx, flowid, idx_event, intersect_ip);
   for(int i=0; i < ipath->intersection_size; i++){
     if(ipath->hops_ipath[i].idx == idx) return;
   }
@@ -162,28 +163,34 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
 void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl, uint8_t cflowid,
     uint8_t lcz_ttl, uint32_t intersect_ip){
   
-  struct ipath *ipath = map_find(event->dst2group, &dst, NULL);
+  struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
   if(ipath){
     ipath_add_hop_to_ipath(ipath, cttl, cflowid, lcz_ttl, intersect_ip);	
     return;
   } 
-
   ipath = ipath_create(dst);
   ipath_add_hop_to_ipath(ipath, cttl, cflowid, lcz_ttl, intersect_ip);	
-  
-  struct group *group = dlist_search(event->groups, 
-      &ipath->signature, group_cmp_int, NULL);
-
-  if(!group){
-    group = group_create(ipath->signature, ipath->intersection_size, 
-        event->lcz_size);
-    if(!group) return;
-    dlist_push_right(event->groups, group);
-  }
-
-  map_assert_insert(event->dst2group, &ipath->dst, group);
   map_assert_insert(event->dst2ipath, &ipath->dst, ipath);
-  group_add_ipath(group, ipath);
+}
+
+void event_create_groups(struct event *event){
+
+  struct pavl_map_trav trav;
+  struct ipath *ipath = map_t_first(&trav, event->dst2ipath, NULL);
+
+  for(; ipath; ipath = map_t_next(&trav, NULL)) {
+    struct group *group = dlist_search(event->groups, 
+        &ipath->signature, group_cmp_int, NULL);
+
+    if(!group){
+      group = group_create(ipath->signature, ipath->intersection_size, 
+          event->lcz_size);
+      if(!group) return;
+      dlist_push_right(event->groups, group);
+    }
+    map_assert_insert(event->dst2group, &ipath->dst, group);
+    group_add_ipath(group, ipath);
+  }
 }
 
 void event_set_group_verified(struct event *event, struct group *group){
@@ -274,9 +281,9 @@ void event_update(struct event *event, uint32_t dst, int status){
   }
   group->change_prob = (double)group->changes_verified/group->probes_sent;
   
-  // if((group->unsucc_probes_since_succ >= MAX_UNSUCC_PROBES_SEQ &&
+  //if((group->unsucc_probes_since_succ >= MAX_UNSUCC_PROBES_SEQ &&
   //     group->probes_sent >= MIN_PROBES_SENT_PER_GROUP) || 
-  //     !dlist_size(group->ipaths)) 
+  //     !dlist_size(group->ipaths)) {
   if(!dlist_size(group->ipaths)) {
     event_set_group_verified(event, group);
   }

@@ -72,7 +72,7 @@ struct pathhop* path_get_pathhop(struct path *path,uint8_t ttl);
 int iface_ttl(const struct iface *iface);
 int iface_random_flowid(const struct iface *iface);
 struct iface* iface_from_ip(struct path *p, uint32_t ip);
-uint32_t iface_ip(struct iface *);
+uint32_t iface_ip(struct iface *boruto);
 void iface_update_tstamp(struct iface *iface, struct timespec tstamp);
 
 /* this is a per-destination database of paths. it is used to associate a
@@ -88,8 +88,8 @@ int path_length(const struct path *path);
 int pathhop_star(const struct pathhop *h);
 char * pathhop_tostr_short(const struct pathhop *h);
 uint32_t pathhop_get_iface_ip_from_hop(struct pathhop *hop, int iface_num);
-int pathhop_nifaces(struct pathhop *hop);
 struct iface* pathhop_get_iface(struct pathhop *hop, int iface_num);
+int pathhop_nifaces(struct pathhop *hop);
 
 /* return the iface with the lowest time stamp. */
 struct iface* pathhop_iffmin(struct pathhop *);

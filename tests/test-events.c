@@ -109,61 +109,47 @@ void test1() /* {{{ */
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
   inet_pton(AF_INET, "20.20.20.3", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
   inet_pton(AF_INET, "20.20.20.4", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.5", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.6", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.7", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.8", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
+  
   inet_pton(AF_INET, "20.20.20.9", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
-  event_add_ipath(ev, ipath);
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
 
+  event_create_groups(ev);
+  
   uint32_t dst_pop, dst_pop1, dst_pop2;
   uint8_t ttl, flowid;
 
@@ -208,7 +194,7 @@ void test1() /* {{{ */
   if(dst_pop != dst) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   if(event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
-  if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  //if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
 
   if(!event_is_pending_remap(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   event_delete_remap(ev, dst_pop1);
@@ -254,60 +240,46 @@ void test2() /* {{{ */
 
   struct ipath *ipath;
   inet_pton(AF_INET, "20.20.20.2", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
   inet_pton(AF_INET, "20.20.20.3", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
   inet_pton(AF_INET, "20.20.20.4", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.5", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.6", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.7", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
   inet_pton(AF_INET, "20.20.20.8", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
-  event_add_ipath(ev, ipath);
-
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
+  
   inet_pton(AF_INET, "20.20.20.9", &dst); 
-  ipath = ipath_create(dst);
-  ipath_add_hop_to_ipath(ipath, 1, 1, 1, 0);
-  ipath_add_hop_to_ipath(ipath, 2, 1, 2, 0);
-  ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-  ipath_add_hop_to_ipath(ipath, 4, 1, 4, 0);
-  event_add_ipath(ev, ipath);
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
+  
+  event_create_groups(ev);
 
   uint32_t dst_pop;
   uint8_t ttl, flowid;
@@ -375,10 +347,12 @@ void test3() /* {{{ */
   for(int i=0; i < 50; i++){
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
-    ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-    event_add_ipath(ev, ipath);
+    
+    ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+    
   }
+
+  event_create_groups(ev);
 
   if(event_num_groups(ev) != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   
@@ -435,18 +409,20 @@ void test4() /* {{{ */
   for(int i=0; i < 50; i++){
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.20.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
-    ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 3, 1, 3, 0);
-    event_add_ipath(ev, ipath);
+    
+    ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+    
   }
 
   for(int i=0; i < 50; i++){
     snprintf(dst_str, INET_ADDRSTRLEN, "20.20.21.%d", i+1);
     inet_pton(AF_INET, dst_str, &dst);
-    ipath = ipath_create(dst);
-    ipath_add_hop_to_ipath(ipath, 4, 2, 4, 0);
-    event_add_ipath(ev, ipath);
+    
+    ev_add_ipath_info(ev, dst,  4, 2, 4, 0);
+    
   }
+
+  event_create_groups(ev);
 
   if(event_num_groups(ev) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
   

@@ -96,6 +96,7 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
     struct cyclic *fd);
 void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl, 
     uint8_t cflowid, uint8_t lcz_ttl, uint32_t intersect_ip);
+void event_create_groups(struct event *event);
 void event_pop_ipath_info(struct event *event, uint32_t *dst, 
     uint8_t *idx_ipath, uint8_t *flowid);
 void event_update(struct event *event, uint32_t dst, int status);

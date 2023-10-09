@@ -51,6 +51,8 @@ static void dtrack_check_update_rates(struct dtrack *dt);
 
 static void dtrack_iface_add(struct dtrack *dt, struct path *p);
 static void dtrack_iface_delete(struct dtrack *dt, struct path *p);
+static void dtrack_iface_add_ev(struct dtrack *dt, struct path *p);
+static void dtrack_iface_delete_ev(struct dtrack *dt, struct path *p);
 static void dtrack_iface2info_free(void *iface, void *info, void *dummy);
 
 static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
@@ -102,7 +104,7 @@ double dtrack_percentage_paths_asn(struct dtrack *dt, int asn);
 struct eventreq* dtrack_eventreq_create(struct path *old, struct path *new,
 	uint32_t dst, char *timestr);
 void dtrack_eventreq_destroy(struct eventreq *evr);
-static void * dtrack_events_thread(void * vtrack);
+// static void * dtrack_events_thread(void * vtrack);
 
 static uint32_t* uint32dup(uint32_t uint32);
 void dtrack_log_line(const char *func, int line, char* text);
@@ -155,7 +157,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 
 	dt->iface2info = map_create(iface_cmp_ip_ttl_data, NULL, NULL);
 	dt->iface2infoev = map_create(iface_cmp_ip_data, NULL, NULL);
-	if(!dt->iface2info || dt->iface2infoev) goto out_retrace_curr;
+	if(!dt->iface2info || !dt->iface2infoev) goto out_retrace_curr;
 	dt->dst2path = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->dst2path) goto out_iface2info;
 	dt->pathdb = pathdb_create(opts->num_path_aliases);
@@ -244,7 +246,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL, dtrack_thread, dt)) goto out_mutex;
-	if(pthread_create(&dt->thread_events, NULL, dtrack_events_thread, dt)) goto out_mutex;
+	// if(pthread_create(&dt->thread_events, NULL, dtrack_events_thread, dt)) goto out_mutex;
 
 	srand(time(NULL)); // For events
 
@@ -360,6 +362,7 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 				the remaining probes to return */
 		if(dtrack_probe_routing_event(dt)){
 			dtrack_log_line(__func__, __LINE__, "verification");
+			logd(LOG_INFO, "%s: event_list (%d)\n", __func__, dlist_size(dt->routing_event_waiting));
 			dtrack_sleep(dt);
 			continue;
 		}
@@ -699,11 +702,16 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	assert(oldpath || tool != 0); /* first run */
 
+	if(oldpath) dtrack_iface_delete_ev(dt, oldpath);
+
 	// Detect routing event only if the remapping is not from a routing event
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
-		struct eventreq *eventreq = dtrack_eventreq_create(oldpath, 
-				newpath, dst, req->timestr);
-		dlist_push_right(dt->events_fifo, eventreq);
+		struct path *oldpath_copy = path_create_copy(oldpath);
+		struct path *newpath_copy = path_create_copy(newpath);
+		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt,
+				req->timestr);
+		path_destroy(oldpath_copy);
+		path_destroy(newpath_copy);
 	}
 
 	if(oldpath) {
@@ -712,6 +720,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	}
 
 	map_assert_insert(dt->dst2path, path_dstptr(newpath), newpath);
+	dtrack_iface_add_ev(dt, newpath);
 	dtrack_iface_add(dt, newpath);
 	pathdb_alias(dt->pathdb, newpath);
 	logd(LOG_EXTRA, "%s: alias %d of %d\n", __func__, path_alias(newpath),
@@ -735,59 +744,42 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	return;
 } /* }}} */
 
-static void * dtrack_events_thread(void * vtrack){
 
-	struct dtrack *dt = (struct dtrack*) vtrack;
+static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
+		struct path *newpath, uint32_t dst, struct dtrack *dt,
+		char *timestr_ev)
+{
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
 
-	char dst_str[INET_ADDRSTRLEN];
 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
 		PATH_DIFF_FLAG_FILL_MISSING ;
 
-	struct timespec one_second = {1, 0};
-
-	while(!(dt->flags & DTRACK_FLAG_STOP)) {
-		
-		pthread_mutex_lock(&dt->mutex);
-		dtrack_log_line(__func__, __LINE__, "begin event processing");
-		logd(LOG_INFO,"%s: events_fifo=%d\n", __func__, dlist_size(dt->events_fifo));
-
-		if(dlist_size(dt->events_fifo) == 0){
-			pthread_mutex_unlock(&dt->mutex);
-			nanosleep(&one_second, NULL);	
-			continue;
-		}
-		
-		struct eventreq *eventreq = dlist_pop_left(dt->events_fifo);
-		
-		struct path_lczs *pl = path_diff(eventreq->oldpath, 
-				eventreq->newpath, flags);
-		if(!pl){
-			logd(LOG_INFO,"%s: path_lczs error %s\n", __func__, dst_str);
-			dtrack_eventreq_destroy(eventreq);
-			pthread_mutex_unlock(&dt->mutex);
-			continue;
-		}
-
-		int num_lczs = path_lczs_num(pl);
-		inet_ntop(AF_INET, &eventreq->dst, dst_str, INET_ADDRSTRLEN);
-		if(num_lczs == 0) {
-			logd(LOG_INFO,"%s: No LCZ %s\n", __func__, dst_str);
-			path_lczs_destroy(pl);
-			dtrack_eventreq_destroy(eventreq);
-			pthread_mutex_unlock(&dt->mutex);
-			continue;	
-		}
-
-		for(int i=0; i < num_lczs; i++){
-			struct event *ev = dtrack_build_routing_event(eventreq->oldpath, 
-				eventreq->dst, pl, i, dt, eventreq->timestr);
-			if(ev) dlist_push_right(dt->routing_event_waiting, ev);
-		}
-		pthread_mutex_unlock(&dt->mutex);
-		dtrack_eventreq_destroy(eventreq);
-		dtrack_log_line(__func__, __LINE__, "end event processing");
+	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
+	if(!pl){
+		logd(LOG_INFO,"%s: Memory error for path_lczs %s\n", __func__, dst_str);
+		return;
 	}
-}
+
+	int num_lczs = path_lczs_num(pl);
+	// No changes found (This should not happen according to DTrack paper)
+	if(num_lczs == 0) {
+		path_lczs_destroy(pl);
+		return;
+	}
+
+	dtrack_iface_add_ev(dt, oldpath);
+
+	// Process each Local Change Zone (LCZ)
+	for(int i=0; i < num_lczs; i++){
+		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i,
+			dt, timestr_ev);
+		if(ev) dlist_push_right(dt->routing_event_waiting, ev);
+	}
+
+	dtrack_iface_delete_ev(dt, oldpath);
+	path_lczs_destroy(pl);
+} /* }}} */
 
 double dtrack_percentage_paths_asn(struct dtrack *dt, int asn){
 	int paths_asn = 0;
@@ -824,21 +816,25 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
 
+	
 	// Ignore event if branch hop is intersected by many paths (close to origin)
 	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
 	for(int j = 0; j < pathhop_nifaces(branch_hop); j++) {
 		struct iface *iface = pathhop_get_iface(branch_hop,j);
 		struct ifinfoev *info = map_find(dt->iface2infoev, iface, NULL);
 		double frac_paths = info->refs/(double)dt->dstcnt;
-		if(frac_paths > 0.8) return NULL;
+		if(frac_paths > 0.8) {
+			dtrack_log_line(__func__, __LINE__, "event at origin");
+			return NULL;
+		}
 	}
 
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
 	if(!ev) return NULL;
 	if(dtrack_check_duplicate_event(dt, ev)) return NULL;
-	dt->next_routing_event_id++;
 
+	dtrack_log_line(__func__, __LINE__, "parsing LCZ");
 	// Parses each hop of the LCZ
 	for(int i = 1; i < lcz_len_old; i++){ // i=1 skips branch
 
@@ -852,11 +848,16 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			assert(path_length(lcz_path) == lcz_ttl);
 			continue;			
 		}
+		if(pathhop_star(hop)) continue;
 		
 		// Parses each iface of the hop
+		char *str = pathhop_tostr_short(hop);
+		free(str);
 		for(int j = 0; j < pathhop_nifaces(hop); j++) {
 			struct iface *iface_lcz = pathhop_get_iface(hop, j);
+			assert(iface_lcz);
 			struct ifinfoev *info = map_find(dt->iface2infoev, iface_lcz, NULL);
+			assert(info);
 			uint32_t ip = iface_ip(iface_lcz);
 
 			// Process each path that intersects the iface
@@ -867,11 +868,20 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 				assert(iface_ipath);	
 				uint8_t candidate_flowid = iface_random_flowid(iface_ipath);
 				uint8_t candidate_ttl = iface_ttl(iface_ipath);
-				ev_add_ipath_info(ev, dst, candidate_ttl, candidate_flowid,
+				ev_add_ipath_info(ev, path_dst(ipath), candidate_ttl, candidate_flowid,
 					lcz_ttl, ip);				
 			}
 		}
 	}
+	event_create_groups(ev);
+	if(event_num_groups(ev) == 0){
+		dtrack_log_line(__func__, __LINE__, "event with 0 groups");
+		event_destroy(ev);
+		return NULL;
+	}
+	dtrack_log_line(__func__, __LINE__, "valid event");
+	dt->next_routing_event_id++;
+	return ev;
 }
 
 void dtrack_check_events(struct dtrack *dt, uint32_t dst){
@@ -1010,13 +1020,60 @@ static void dtrack_check_update_rates(struct dtrack *dt) /* {{{ */
 
 } /* }}} */
 
-static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
+static void dtrack_iface_add_ev(struct dtrack *dt, /* {{{ */
 		struct path *p)
 {
 	struct pavl_traverser t;
 	struct iface *i, *newif;
 
 	// For per-link probing
+	for(i = pavl_t_first(&t, path_interfaces(p)); i; i= pavl_t_next(&t)) {
+		struct ifinfoev *info = map_find(dt->iface2infoev, i, NULL);
+		if(!info) {
+			newif = iface_create_copy(i);
+			if(!newif) logea(__FILE__, __LINE__, NULL);
+			info = malloc(sizeof(struct ifinfoev));
+			if(!info) logea(__FILE__, __LINE__, NULL);
+			info->dst2path = map_create(map_cmp_uint32, NULL, NULL);
+			if(!info->dst2path) logea(__FILE__, __LINE__, NULL);
+			info->refs = 0;
+			map_assert_insert(dt->iface2infoev, newif, info);
+		}
+		info->refs++;
+		map_assert_insert(info->dst2path, path_dstptr(p), p);
+	}	
+	return;
+}
+
+static void dtrack_iface_delete_ev(struct dtrack *dt, /* {{{ */
+		struct path *p)
+{
+	struct pavl_traverser t;
+	struct iface *i, *oldif;
+
+	for(i = pavl_t_first(&t, path_interfaces(p)); i; i = pavl_t_next(&t)) {
+		struct ifinfoev *info = map_find(dt->iface2infoev, i,
+				(const void **)&oldif);
+		assert(info);
+		info->refs--;
+		map_delete(info->dst2path, path_dstptr(p));
+		if(info->refs == 0) {
+			assert(map_count(info->dst2path) == 0);
+			map_destroy(info->dst2path, NULL);
+			map_assert_delete(dt->iface2infoev, oldif);
+			iface_destroy(oldif);
+			free(info);
+		}
+	}
+	return;
+}
+
+static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
+		struct path *p)
+{
+	struct pavl_traverser t;
+	struct iface *i, *newif;
+
 	for(i = pavl_t_first(&t, path_interfaces(p)); i; i= pavl_t_next(&t)) {
 		struct ifinfo *info = map_find(dt->iface2info, i, NULL);
 		if(!info) {
@@ -1030,23 +1087,6 @@ static void dtrack_iface_add(struct dtrack *dt, /* {{{ */
 		info->refs++;
 		info->tstamp = path_tstamp(p);
 	}
-
-	// For per-link probing
-	for(i = pavl_t_first(&t, path_interfaces(p)); i; i= pavl_t_next(&t)) {
-		struct ifinfoev *info = map_find(dt->iface2infoev, i, NULL);
-		if(!info) {
-			newif = iface_create_copy(i);
-			if(!newif) logea(__FILE__, __LINE__, NULL);
-			info = malloc(sizeof(struct ifinfo));
-			info->dst2path = map_create(map_cmp_uint32, NULL, NULL);
-			if(!info) logea(__FILE__, __LINE__, NULL);
-			info->refs = 0;
-			map_assert_insert(dt->iface2infoev, newif, info);
-		}
-		info->refs++;
-		map_assert_insert(info->dst2path, path_dstptr(p), p);
-	}	
-
 	return;
 } /* }}} */
 
@@ -1056,7 +1096,6 @@ static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
 	struct pavl_traverser t;
 	struct iface *i, *oldif;
 	
-	// For per-link probing
 	for(i = pavl_t_first(&t, path_interfaces(p)); i; i = pavl_t_next(&t)) {
 		struct ifinfo *info = map_find(dt->iface2info, i,
 				(const void **)&oldif);
@@ -1064,22 +1103,6 @@ static void dtrack_iface_delete(struct dtrack *dt, /* {{{ */
 		info->refs--;
 		if(info->refs == 0) {
 			map_assert_delete(dt->iface2info, oldif);
-			iface_destroy(oldif);
-			free(info);
-		}
-	}
-
-	// For per-link probing
-	for(i = pavl_t_first(&t, path_interfaces(p)); i; i = pavl_t_next(&t)) {
-		struct ifinfoev *info = map_find(dt->iface2infoev, i,
-				(const void **)&oldif);
-		assert(info);
-		info->refs--;
-		map_delete(info->dst2path, path_dstptr(p));
-		if(info->refs == 0) {
-			assert(map_count(info->dst2path) == 0);
-			map_destroy(info->dst2path, NULL);
-			map_assert_delete(dt->iface2infoev, oldif);
 			iface_destroy(oldif);
 			free(info);
 		}
