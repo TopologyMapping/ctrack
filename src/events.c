@@ -378,7 +378,7 @@ void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued){
         outstr, hi->idx, hi->flowid, hi->idx_event, ip_str);
     snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);   
   }
-  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=build\n", outstr);
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=init\n", outstr);
   snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   cyc_printf(ev->fd, outstr);
 }
@@ -402,7 +402,7 @@ void event_log_group(struct event *ev, struct group* group){
   char *timestr = event_ident_str();
   snprintf(outstr, MAX_CHAR_LOG_LINE, "group eventid=%" PRIu64 " log_time=%s intersection_size=%d "
       "ipaths_not_probed=%d ipaths_verified=%d new_paths=%d num_changes_verified=%d "
-      "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u\n", ev->id, timestr,
+      "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u log_type=verified\n", ev->id, timestr,
       intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_newpaths,
       num_changes_verified, num_unsucc_probes_since_succ, change_prob, signature);
   free(timestr);
@@ -410,7 +410,7 @@ void event_log_group(struct event *ev, struct group* group){
   cyc_printf(ev->fd, outstr);
 }
 
-void event_log_verified(struct event *ev){
+void event_log_pending_remap(struct event *ev){
 
   if(!ev->fd) return;
   
@@ -423,7 +423,7 @@ void event_log_verified(struct event *ev){
   char *timestr = event_ident_str();
   sprintf(outstr, "event eventid=%" PRIu64 " dst=%s log_time=%s "
       "num_groups=%d num_groups_processed=%d pending_probes=%d "
-      "pending_remaps=%d log_type=dtrack\n", ev->id, addr, timestr, 
+      "pending_remaps=%d log_type=pending_remapping\n", ev->id, addr, timestr, 
       dlist_size(ev->groups), dlist_size(ev->groups_verified), ev->pending_probes, 
       map_count(ev->pending_remaps));
   free(timestr);
@@ -466,7 +466,7 @@ int event_is_equal(struct event *ev1, struct event *ev2){
   return 1;
 }
 
-void event_log_build(struct event *ev, char *mod){
+void event_log_init(struct event *ev){
 
   if(!ev->fd) return;
 
@@ -489,7 +489,35 @@ void event_log_build(struct event *ev, char *mod){
         hl->idx, hl->probes_sent, hl->hopstr); 
     snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   }
-  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=%s\n", outstr, mod);
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=init\n", outstr);
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
+  cyc_printf(ev->fd, outstr);
+}
+
+void event_log_repeated(struct event *ev){
+
+  if(!ev->fd) return;
+
+	char addr[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &ev->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
+
+  char outstr[MAX_CHAR_LOG_LINE], tempstr[MAX_CHAR_LOG_LINE];
+  outstr[0] = '\0';
+  
+  char *timestr = event_ident_str();
+  sprintf(outstr, "event eventid=%" PRIu64 " lcz_size=%d dst=%s log_time=%s "
+      "path_enq_time=%s num_groups=%d num_ipaths=%d", 
+      ev->id, ev->lcz_size, addr, timestr, ev->path_enq_time, 
+      dlist_size(ev->groups), map_count(ev->dst2ipath)); 
+  free(timestr);
+  
+  for(int i=0; i < ev->lcz_size; i++){
+    struct hop_lcz *hl = &ev->hops_lcz[i];
+    snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s hop=%d|probes_sent=%d|hop_str=%s", outstr, 
+        hl->idx, hl->probes_sent, hl->hopstr); 
+    snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
+  }
+  snprintf(tempstr, MAX_CHAR_LOG_LINE, "%s log_type=repeated\n", outstr);
   snprintf(outstr, MAX_CHAR_LOG_LINE, "%s", tempstr);
   cyc_printf(ev->fd, outstr);
 }

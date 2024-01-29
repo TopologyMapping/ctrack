@@ -423,7 +423,7 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 		logd(LOG_INFO, "%s: routing event (id=%d) finished\n",	__func__,
 			event_id(dt->routing_event_curr));
 		if(event_is_pending_remap(dt->routing_event_curr)){
-			event_log_verified(dt->routing_event_curr);
+			event_log_pending_remap(dt->routing_event_curr);
 			dlist_push_right(dt->routing_event_remapping,
 				dt->routing_event_curr);
 		} else {
@@ -703,7 +703,6 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	assert(oldpath || tool != 0); /* first run */
 
 	if(oldpath) dtrack_iface_delete_ev(dt, oldpath);
-
 	// Detect routing event only if the remapping is not from a routing event
 	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
 		struct path *oldpath_copy = path_create_copy(oldpath);
@@ -757,7 +756,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 
 	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
 	if(!pl){
-		logd(LOG_INFO,"%s: Memory error for path_lczs %s\n", __func__, dst_str);
+		logd(LOG_INFO,"%s: Memory error locating lcz %s\n", __func__, dst_str);
 		return;
 	}
 
@@ -801,8 +800,6 @@ int dtrack_check_duplicate_event(struct dtrack *dt, struct event *ev){
 		logd(LOG_INFO,"%s: comparing ev=%" PRIu64" and evt=%" PRIu64"\n", 
 			__func__, ev->id, evt->id);
 		if(event_is_equal(evt, ev)){
-			event_log_build(ev, "repeat");
-			event_destroy(ev);
 			return 1;
 		}
 	}
@@ -816,9 +813,12 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
 	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
 
-	
 	// Ignore event if branch hop is intersected by many paths (close to origin)
 	struct pathhop *branch_hop = path_get_pathhop(lcz_path, lcz_hops_old[0]);
+	
+	// It may happen if source does not respond.
+	if(pathhop_star(branch_hop)) return NULL;
+
 	for(int j = 0; j < pathhop_nifaces(branch_hop); j++) {
 		struct iface *iface = pathhop_get_iface(branch_hop,j);
 		struct ifinfoev *info = map_find(dt->iface2infoev, iface, NULL);
@@ -832,7 +832,11 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	struct event *ev = event_create(lcz_path, dst, lcz_hops_old, lcz_len_old,
 		dt->next_routing_event_id, timestr_ev, dt->eventsfd);
 	if(!ev) return NULL;
-	if(dtrack_check_duplicate_event(dt, ev)) return NULL;
+	if(dtrack_check_duplicate_event(dt, ev)){
+		event_log_repeated(ev);
+		event_destroy(ev);
+		return NULL;
+	}
 
 	dtrack_log_line(__func__, __LINE__, "parsing LCZ");
 	// Parses each hop of the LCZ
@@ -851,8 +855,6 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		if(pathhop_star(hop)) continue;
 		
 		// Parses each iface of the hop
-		char *str = pathhop_tostr_short(hop);
-		free(str);
 		for(int j = 0; j < pathhop_nifaces(hop); j++) {
 			struct iface *iface_lcz = pathhop_get_iface(hop, j);
 			assert(iface_lcz);
@@ -881,6 +883,7 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	}
 	dtrack_log_line(__func__, __LINE__, "valid event");
 	dt->next_routing_event_id++;
+	event_log_init(ev);
 	return ev;
 }
 
@@ -912,9 +915,7 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 		uint32_t dst, uint8_t ttl, const char *timestr)
 {
 
-	dtrack_log_line(__func__, __LINE__, "locking");
 	pthread_mutex_lock(&dt->mutex);
-	dtrack_log_line(__func__, __LINE__, "locked");
 
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
 

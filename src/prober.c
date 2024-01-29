@@ -138,6 +138,7 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
+		logd(LOG_INFO, "%s: %s\n", __func__, data->cmdline);
 		p->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
@@ -394,6 +395,8 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 					prober->fastmda_path, prober->probing_rate, prober->initial_ttl, 
 					addr, data->outfile);
+
+			logd(LOG_INFO, "%s: %s\n", __func__, data->cmdline);
 			if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
 			break;
 		}

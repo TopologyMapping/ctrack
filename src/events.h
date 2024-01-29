@@ -114,8 +114,9 @@ void event_destroy(void *data);
 
 /*logs*/
 void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
-void event_log_verified(struct event *ev);
-void event_log_build(struct event *ev, char *mod);
+void event_log_pending_remap(struct event *ev);
+void event_log_init(struct event *ev);
+void event_log_repeated(struct event *ev);
 void event_log_end(struct event *ev);
 void event_log_asn_info(uint32_t ev, int branch_asn, float percentage, 
     int branch_ttl, struct cyclic *fd);
