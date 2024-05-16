@@ -81,11 +81,15 @@ static void dtrack_budget_remap_start(struct dtrack *dt, struct probereq *req);
 static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
 		int nprobes);
 
-static void dtrack_detect_routing_event(struct path *oldpath,
-		struct path *newpath, uint32_t dst, struct dtrack *dt,
-		char* timestr);
+double dtrack_percentage_paths_asn(struct dtrack *dt, int asn);
+int dtrack_check_duplicate_event(struct dtrack *dt, struct event *ev);
+void dtrack_check_events(struct dtrack *dt, uint32_t dst);
 
 static char * dtrack_ident_str(void);
+
+static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
+		struct path *newpath, uint32_t dst, struct dtrack *dt,
+		struct probereq *req);
 
 static struct event* dtrack_build_routing_event(struct path *oldpath,
 		uint32_t dst, struct path_lczs *pl, int lcz_id, struct dtrack *dt,
@@ -108,6 +112,10 @@ void dtrack_eventreq_destroy(struct eventreq *evr);
 
 static uint32_t* uint32dup(uint32_t uint32);
 void dtrack_log_line(const char *func, int line, char* text);
+
+static void dtrack_print_lcz(struct path *oldpath, struct path *newpath, 
+		struct path_lczs *pl, uint32_t dst, int lcz_id, uint64_t id,
+		struct dtrack *dt);
 
 
 /*****************************************************************************
@@ -202,6 +210,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	if(!dt->routing_event_remapping) goto out_routing_event_r;
 
 	dt->eventsfd = NULL;
+	dt->difffd = NULL;
 	if(opts->output_dir && opts->routing_event_module) {
 		char *pfx = malloc(strlen(opts->output_dir) + 20);
 		if(!pfx) logea(__FILE__, __LINE__, NULL);
@@ -209,6 +218,14 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 		dt->eventsfd = cyc_init_periodic(pfx, opts->output_rates_period);
 		if(!dt->eventsfd) logea(__FILE__, __LINE__, NULL);
 		free(pfx);
+
+		pfx = malloc(strlen(opts->output_dir) + 20);
+		if(!pfx) logea(__FILE__, __LINE__, NULL);
+		sprintf(pfx, "%s/path_diff", opts->output_dir);
+		dt->difffd = cyc_init_periodic(pfx, opts->output_rates_period);
+		if(!dt->difffd) logea(__FILE__, __LINE__, NULL);	
+		free(pfx);
+		
 	}
 
 	// General MUTEX
@@ -704,11 +721,11 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	if(oldpath) dtrack_iface_delete_ev(dt, oldpath);
 	// Detect routing event only if the remapping is not from a routing event
-	if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
+	// if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
+	if((dt->routing_event_module) && (oldpath)){
 		struct path *oldpath_copy = path_create_copy(oldpath);
 		struct path *newpath_copy = path_create_copy(newpath);
-		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt,
-				req->timestr);
+		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt, req);
 		path_destroy(oldpath_copy);
 		path_destroy(newpath_copy);
 	}
@@ -744,9 +761,65 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 } /* }}} */
 
 
+void dtrack_print_lcz(struct path *oldpath, struct path *newpath, 
+		struct path_lczs *pl, uint32_t dst, int lcz_id, uint64_t id,
+		struct dtrack *dt){
+
+	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
+	int *lcz_hops_new = path_lczs_hops_new(pl, lcz_id);
+	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
+	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
+	
+	char outstr_old[MAX_CHAR_LOG_LINE];
+	char outstr_new[MAX_CHAR_LOG_LINE];
+	char tempstr[MAX_CHAR_LOG_LINE];
+	char *hopstr;
+
+	for(int i = 0; i < lcz_len_old; i++){
+		int lcz_ttl = lcz_hops_old[i];
+		struct pathhop *hop = path_get_pathhop(oldpath, lcz_ttl);
+		if(hop) hopstr = pathhop_tostr_short(hop);
+		else hopstr = strdup("255.255.255.255");
+		if(i==0)
+			sprintf(outstr_old, "%s", hopstr);
+		else {
+			sprintf(tempstr, "%s|%s", outstr_old, hopstr);
+			sprintf(outstr_old, "%s", tempstr);
+		}
+		free(hopstr);
+	}
+
+	for(int i = 0; i < lcz_len_new; i++){
+		int lcz_ttl = lcz_hops_new[i];
+		struct pathhop *hop = path_get_pathhop(newpath, lcz_ttl);
+		if(hop) hopstr = pathhop_tostr_short(hop);
+		else hopstr = strdup("255.255.255.255");
+		if(i==0)
+			sprintf(outstr_new, "%s", hopstr);
+		else {
+			sprintf(tempstr, "%s|%s", outstr_new, hopstr);
+			sprintf(outstr_new, "%s", tempstr);
+		}
+		free(hopstr);
+	}
+
+	char outstr[MAX_CHAR_LOG_LINE];
+
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+	sprintf(outstr, "%"PRIu64" %s %s %s", id, dst_str, 
+			outstr_old, outstr_new);
+
+	if(dt->difffd) {
+		if(!cyc_printf(dt->difffd, "%s\n", outstr)) {
+			loge(LOG_DEBUG, __FILE__, __LINE__);
+		}
+	}
+}
+
 static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		struct path *newpath, uint32_t dst, struct dtrack *dt,
-		char *timestr_ev)
+		struct probereq *req)
 {
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
@@ -756,7 +829,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 
 	struct path_lczs *pl = path_diff(oldpath, newpath, flags);
 	if(!pl){
-		logd(LOG_INFO,"%s: Memory error locating lcz %s\n", __func__, dst_str);
+		logd(LOG_INFO,"%s: Memory error allocating lcz %s\n", __func__, dst_str);
 		return;
 	}
 
@@ -771,40 +844,26 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 
 	// Process each Local Change Zone (LCZ)
 	for(int i=0; i < num_lczs; i++){
-		struct event *ev = dtrack_build_routing_event(oldpath, dst, pl, i,
-			dt, timestr_ev);
-		if(ev) dlist_push_right(dt->routing_event_waiting, ev);
+		// Only build an event if the remapping is not from another event
+		struct event *ev = NULL;
+		if(!req->routing_event_id){
+			ev = dtrack_build_routing_event(oldpath, dst, pl, i,
+				dt, req->timestr);
+			if(ev) dlist_push_right(dt->routing_event_waiting, ev);
+		}
+
+		// Print data to debug
+		if(ev){
+			dtrack_print_lcz(oldpath, newpath, pl, dst, i, ev->id, dt);
+		} else {
+			dtrack_print_lcz(oldpath, newpath, pl, dst, i, req->routing_event_id, dt);
+		}
 	}
 
 	dtrack_iface_delete_ev(dt, oldpath);
 	path_lczs_destroy(pl);
 } /* }}} */
 
-double dtrack_percentage_paths_asn(struct dtrack *dt, int asn){
-	int paths_asn = 0;
-	for(int j = 0; j < dt->dstcnt; j++) {
-		struct path *p = map_find(dt->dst2path, &dt->dstlist[j], NULL);
-		if(!p) continue;
-		if(dtrack_check_asn_in_path(p, asn, dt)) paths_asn++;
-	}
-	float percentage_paths_asn = paths_asn/((float)dt->dstcnt);
-	logd(LOG_INFO,"%s: asn=%d percentage=%.2f\n", __func__, 
-		asn, percentage_paths_asn);
-	return percentage_paths_asn;
-}
-
-int dtrack_check_duplicate_event(struct dtrack *dt, struct event *ev){
-	int num_events = dlist_size(dt->routing_event_waiting);
-	for(int i=0; i < num_events; i++){
-		struct event *evt = dlist_get_index(dt->routing_event_waiting, i);
-		logd(LOG_INFO,"%s: comparing ev=%" PRIu64" and evt=%" PRIu64"\n", 
-			__func__, ev->id, evt->id);
-		if(event_is_equal(evt, ev)){
-			return 1;
-		}
-	}
-	return 0;
-}
 
 struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		struct path_lczs *pl, int lcz_id, struct dtrack *dt, char *timestr_ev){
@@ -838,6 +897,12 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 		return NULL;
 	}
 
+	char ipath_dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	char ev_dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	char intersect_ip_str[INET_ADDRSTRLEN] = "0.0.0.0";
+
+	inet_ntop(AF_INET, &dst, ev_dst_str, INET_ADDRSTRLEN);
+	
 	dtrack_log_line(__func__, __LINE__, "parsing LCZ");
 	// Parses each hop of the LCZ
 	for(int i = 1; i < lcz_len_old; i++){ // i=1 skips branch
@@ -870,7 +935,15 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 				assert(iface_ipath);	
 				uint8_t candidate_flowid = iface_random_flowid(iface_ipath);
 				uint8_t candidate_ttl = iface_ttl(iface_ipath);
-				ev_add_ipath_info(ev, path_dst(ipath), candidate_ttl, candidate_flowid,
+				uint32_t ipath_dst = path_dst(ipath);
+				
+				if(ipath_dst == dst) continue;
+
+				inet_ntop(AF_INET, &ipath_dst, ipath_dst_str, INET_ADDRSTRLEN);
+				inet_ntop(AF_INET, &ip, intersect_ip_str, INET_ADDRSTRLEN);
+				logd(LOG_INFO, "%s: ev_dst=%s ev_ttl=%d ipath_dst=%s ipath_ttl=%d intersecting_ip=%s\n",
+					__func__, ev_dst_str, lcz_ttl, ipath_dst_str, candidate_ttl, intersect_ip_str);
+				ev_add_ipath_info(ev, ipath_dst, candidate_ttl, candidate_flowid,
 					lcz_ttl, ip);				
 			}
 		}
@@ -885,6 +958,32 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 	dt->next_routing_event_id++;
 	event_log_init(ev);
 	return ev;
+}
+
+double dtrack_percentage_paths_asn(struct dtrack *dt, int asn){
+	int paths_asn = 0;
+	for(int j = 0; j < dt->dstcnt; j++) {
+		struct path *p = map_find(dt->dst2path, &dt->dstlist[j], NULL);
+		if(!p) continue;
+		if(dtrack_check_asn_in_path(p, asn, dt)) paths_asn++;
+	}
+	float percentage_paths_asn = paths_asn/((float)dt->dstcnt);
+	logd(LOG_INFO,"%s: asn=%d percentage=%.2f\n", __func__, 
+		asn, percentage_paths_asn);
+	return percentage_paths_asn;
+}
+
+int dtrack_check_duplicate_event(struct dtrack *dt, struct event *ev){
+	int num_events = dlist_size(dt->routing_event_waiting);
+	for(int i=0; i < num_events; i++){
+		struct event *evt = dlist_get_index(dt->routing_event_waiting, i);
+		logd(LOG_INFO,"%s: comparing ev=%" PRIu64" and evt=%" PRIu64"\n", 
+			__func__, ev->id, evt->id);
+		if(event_is_equal(evt, ev)){
+			return 1;
+		}
+	}
+	return 0;
 }
 
 void dtrack_check_events(struct dtrack *dt, uint32_t dst){

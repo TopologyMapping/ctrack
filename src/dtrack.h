@@ -63,6 +63,7 @@ struct dtrack {
 	struct cyclic *pathfd;
 	struct cyclic *probefd;
 	struct cyclic *eventsfd;
+	struct cyclic *difffd;
 
 	/* threading: */
 	pthread_t thread;
