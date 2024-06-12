@@ -23,6 +23,10 @@
 #define IPATH_ALREADY_QUEUED 1
 #define IPATH_NOT_QUEUED 0
 
+#define DST_NOT_INTERSECT 0
+#define DST_INTERSECT 1
+
+
 // ---------------- IPaths -------------- //
 struct hop_ipath{
   uint8_t idx;
@@ -54,6 +58,7 @@ struct group {
   uint32_t signature;
   uint8_t intersection_size;
   int probes_sent;
+  int set_verified;
   int changes_verified;
   int unsucc_probes_since_succ;
   double change_prob;
@@ -80,6 +85,7 @@ struct event {
   struct dlist *groups;
   struct dlist *groups_verified;
   struct pavl_map *dst2group;
+  struct pavl_map *verified_dst2group;
   struct pavl_map *dst2ipath;
   struct pavl_map *pending_remaps;
   uint32_t lcz_size;
@@ -99,11 +105,15 @@ void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl,
 void event_create_groups(struct event *event);
 void event_pop_ipath_info(struct event *event, uint32_t *dst, 
     uint8_t *idx_ipath, uint8_t *flowid);
+uint32_t event_get_ip_from_ipath(struct event *event, uint32_t dst, int idx);
 void event_update(struct event *event, uint32_t dst, int status);
-int event_id(struct event *event);
+uint64_t event_id(struct event *event);
 int event_is_verified(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
+int event_has_dst(struct event *event, uint32_t dst);
+int event_set_ipath_verified(struct event *event, uint32_t dst);
+int event_check_dst(struct event *event, uint32_t dst, int idx);
 void event_add_remap(struct event *event, uint32_t dst);
 void event_delete_remap(struct event *event, uint32_t dst);
 int event_is_pending_remap(struct event *event);
@@ -113,7 +123,6 @@ int event_is_equal(struct event *ev1, struct event *ev2);
 void event_destroy(void *data);
 
 /*logs*/
-void event_log_ipath(struct event *ev, struct ipath* ipath, int is_queued);
 void event_log_pending_remap(struct event *ev);
 void event_log_init(struct event *ev);
 void event_log_repeated(struct event *ev);

@@ -6,10 +6,13 @@
 void event_log_remap(struct event *ev, uint32_t dst_ipath);
 void event_log_ipath_pop(struct event *ev, struct ipath* ipath, char *action, 
     int idx, int flowid);
+void event_log_ipath(struct event *ev, struct ipath* ipath, char *action);
 void event_log_group(struct event *ev, struct group* group);
 
 void event_set_group_done(struct event *ev, struct group *group);
+
 int group_cmp_int(void *v1, void *v2, void *dummy);
+int ipath_cmp_int(void *v1, void *v2, void *dummy);
 
 static char * event_ident_str(void)/*{{{*/
 {
@@ -79,6 +82,15 @@ struct hop_ipath* ipath_get_ipath_hop_by_lcz_hop(struct ipath *ipath,
   return NULL;
 } 
 
+int ipath_check_idx(struct ipath *ipath, uint8_t idx){
+  for(int i=0; i < ipath->intersection_size; i++){
+    if(ipath->hops_ipath[i].idx == idx){
+      return 1;
+    }
+  }
+  return 0;
+} 
+
 int16_t ipath_get_intersection_size(struct ipath *ipath){
   return ipath->intersection_size;
 } 
@@ -90,6 +102,13 @@ uint32_t ipath_get_dst(struct ipath *ipath){
 void ipath_destroy(void *data){ 
   struct ipath *ipath = (struct ipath*)data;
   free(ipath);
+} 
+
+int ipath_cmp_int(void *v1, void *v2, void *dummy){
+  struct ipath *ipath = (struct ipath*) v1;
+  uint32_t *dst = (uint32_t*) v2;
+  if(ipath->dst == *dst) return 0;
+  return 1;
 } 
 
 /* ----------------  Group functions ----------------- */
@@ -106,6 +125,7 @@ struct group* group_create(uint32_t signature, uint8_t intersection_size,
   group->signature = signature;
   group->intersection_size = intersection_size;
   group->probes_sent = 0;
+  group->set_verified = 0;
   group->changes_verified = 0;
   group->probes_in_transit = 0;
   group->num_newpaths = 0;
@@ -128,7 +148,9 @@ int group_size(struct group *group){
 }
 
 int group_available(struct group *group){
-  return EVENTS_MAX_WAITING_PROBES_PER_GROUP - group->probes_in_transit;
+  int probes_remaining = EVENTS_MAX_WAITING_PROBES_PER_GROUP - group->probes_in_transit;
+  if(probes_remaining <= 0 || !dlist_size(group->ipaths)) return 0;
+  return 1;
 }
 
 int group_intersects_hop(struct group *group, uint8_t idx_event){
@@ -166,6 +188,7 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
   event->groups = dlist_create();
   event->groups_verified = dlist_create();
   event->dst2group = map_create(map_cmp_uint32, NULL, NULL);
+  event->verified_dst2group = map_create(map_cmp_uint32, NULL, NULL);
   event->dst2ipath = map_create(map_cmp_uint32, NULL, NULL);
   event->pending_remaps = map_create(map_cmp_uint32, NULL, NULL);
   event->dst = dst;
@@ -234,7 +257,7 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *idx_ipath
   for(int i=0; i < num_groups; i++) {
     struct group *group = (struct group*) dlist_get_index(event->groups, i);
     assert(group != NULL);
-    if(group_available(group) <= 0) continue;
+    if(!group_available(group)) continue;
     if(best_group == NULL || (best_group->change_prob < group->change_prob)) 
       best_group = group;
   }
@@ -242,6 +265,7 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *idx_ipath
     *dst = UINT32_MAX; 
     return;
   }
+
   assert(dlist_size(best_group->ipaths) >= 1);
 
   /* Finds an ipath that intersects a lcz hop that has not reach MAX_PROBES */
@@ -291,18 +315,65 @@ void event_pop_ipath_info(struct event *event, uint32_t *dst, uint8_t *idx_ipath
   *flowid = hopi_best->flowid;
 }
 
+uint32_t event_get_ip_from_ipath(struct event *event, uint32_t dst, int idx){
+  struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
+  if(!ipath) return 0;
+  for(int i=0; i < ipath->intersection_size; i++){
+    if(ipath->hops_ipath[i].idx == idx) return ipath->hops_ipath[i].ip;
+  }
+  return 0;
+}
+
+int event_set_ipath_verified(struct event *event, uint32_t dst){
+  struct group *group = map_find(event->dst2group, &dst, NULL);
+  if(!group) return 0;
+  assert(map_find(event->dst2ipath, &dst, NULL));
+  struct ipath *ipath = dlist_find_remove(group->ipaths, 
+      &dst, ipath_cmp_int, NULL);
+  if(!ipath) return 0;
+  dlist_push_right(group->ipaths_verified, ipath);
+  group->probes_in_transit++;
+  group->set_verified++;
+  event->pending_probes++;
+  event_log_ipath_pop(event, ipath, "set_verified", -1, -1);
+  return 1;
+}
+
+int event_has_dst(struct event *event, uint32_t dst){
+  struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
+  if(!ipath) return 0;
+  return 1;
+}
+
+int event_check_dst(struct event *event, uint32_t dst, int idx){ 
+  struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
+  if(!ipath_check_idx(ipath, idx)) return DST_NOT_INTERSECT;
+  return DST_INTERSECT;
+}
+
 void event_update(struct event *event, uint32_t dst, int status){
 
   struct group *group = map_find(event->dst2group, &dst, NULL);
-  assert(group != NULL);
+  /* It may happen when dtrack updates the event when a verification
+     probe is sent. */
+  if(group == NULL){
+    /* It checks if dtrack is operating a valid dst in the event. 
+       Otherwise, group==NULL is caused by something else.*/
+    assert(map_find(event->verified_dst2group, &dst, NULL));
+    return;
+  }
   map_delete(event->dst2group, &dst);
+  struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
+  map_assert_insert(event->verified_dst2group, &ipath->dst, group);
 
   group->probes_sent++;
   group->probes_in_transit--;
   if(status == PROBE_FOUND_CHANGE){
+    event_log_ipath(event, ipath, "change");
     group->changes_verified++;
     group->unsucc_probes_since_succ = 0;
   } else {
+    event_log_ipath(event, ipath, "nochange");
     group->unsucc_probes_since_succ++;
   }
   group->change_prob = (double)group->changes_verified/group->probes_sent;
@@ -317,7 +388,7 @@ void event_update(struct event *event, uint32_t dst, int status){
   event->pending_probes--;
 }
 
-int event_id(struct event *event){
+uint64_t event_id(struct event *event){
   return event->id;
 }
 
@@ -338,7 +409,12 @@ int event_num_groups(struct event *event){
 
 void event_newpath(struct event *ev, uint32_t dst){
   struct group *group = map_find(ev->dst2group, &dst, NULL);
-  assert(group != NULL);
+  /* Same that happens with event update: a verification probe may
+     arrive after dtrack set an ipath as verified */
+  if(group == NULL){
+    group = map_find(ev->verified_dst2group, &dst, NULL);
+    assert(group != NULL);
+  }
   group->num_newpaths++;
 }
 
@@ -378,6 +454,25 @@ void event_log_ipath_pop(struct event *ev, struct ipath* ipath, char *action,
   cyc_printf(ev->fd, outstr);
 }
 
+void event_log_ipath(struct event *ev, struct ipath* ipath, char *action){
+  
+  if(!ev->fd) return;
+
+	char addr[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &ipath->dst, addr, INET_ADDRSTRLEN)) addr[0] = '\0';
+
+  char outstr[MAX_CHAR_LOG_LINE];
+  outstr[0] = '\0'; 
+
+  char *timestr = event_ident_str();
+  snprintf(outstr, MAX_CHAR_LOG_LINE, "ipath eventid=%" PRIu64 " dst=%s "
+    "log_time=%s sign=%u log_type=%s\n", 
+    ev->id, addr, timestr, ipath->signature, action);
+  free(timestr);
+
+  cyc_printf(ev->fd, outstr);
+}
+
 void event_log_group(struct event *ev, struct group* group){
 
   if(!ev->fd) return;
@@ -391,15 +486,18 @@ void event_log_group(struct event *ev, struct group* group){
   int num_newpaths = group->num_newpaths;
   uint32_t signature = group->signature;
   double change_prob = group->change_prob;
+  int set_verified = group->set_verified;
 
    char outstr[MAX_CHAR_LOG_LINE];
 
   char *timestr = event_ident_str();
   snprintf(outstr, MAX_CHAR_LOG_LINE, "group eventid=%" PRIu64 " log_time=%s intersection_size=%d "
       "ipaths_not_probed=%d ipaths_verified=%d new_paths=%d num_changes_verified=%d "
-      "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u log_type=verified\n", ev->id, timestr,
+      "num_unsucc_probes_since_succ=%d change_prob=%.2f sign=%u set_verified=%d "
+      "probes_sent=%d log_type=verified\n", ev->id, timestr,
       intersection_size, num_ipaths_not_probed, num_ipaths_verified, num_newpaths,
-      num_changes_verified, num_unsucc_probes_since_succ, change_prob, signature);
+      num_changes_verified, num_unsucc_probes_since_succ, change_prob, signature, 
+      set_verified, num_probes_sent);
   free(timestr);
 
   cyc_printf(ev->fd, outstr);
@@ -567,6 +665,7 @@ void event_destroy(void *data){
   struct event *event = (struct event*)data;
   //event_log(event);
   map_destroy(event->dst2group, NULL);
+  map_destroy(event->verified_dst2group, NULL);
   map_destroy(event->dst2ipath, NULL);
   map_destroy(event->pending_remaps, NULL);
   dlist_destroy(event->groups, group_destroy);

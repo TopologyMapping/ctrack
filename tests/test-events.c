@@ -15,6 +15,7 @@ void test1(void);
 void test2(void);
 void test3(void);
 void test4(void);
+void test5(void);
 
 int main(int argc, char **argv)
 {
@@ -26,6 +27,7 @@ int main(int argc, char **argv)
     test2();
     test3();
     test4();
+    test5();
 
     log_destroy();
     exit(EXIT_SUCCESS);
@@ -453,3 +455,130 @@ void test4() /* {{{ */
   path_destroy(p1);
 	path_destroy(p2);
 }
+
+void test5() /* {{{ */
+{
+  printf("##### test-event 5 #####\n");
+	char *pstr1 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|3.3.3.3:0:0.00,0.00,0.00,0.00:"
+      "|4.4.4.4:0:0.00,0.00,0.00,0.00:|5.5.5.5:0:0.00,0.00,0.00,0.00:"
+      "|8.8.8.8:0:0.00,0.00,0.00,0.00:|9.9.9.9:0:0.00,0.00,0.00,0.00:"
+      "|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+	char *pstr2 = "1.1.1.0 20.20.20.1 1 1.1.1.1:0:0.00,0.00,0.00,0.00:|"
+      "2.2.2.2:0:0.00,0.00,0.00,0.00:|6.6.6.6:0:0.00,0.00,0.00,0.00:"
+      "|7.7.7.7:0:0.00,0.00,0.00,0.00:|8.8.8.8:0:0.00,0.00,0.00,0.00:"
+      "|9.9.9.9:0:0.00,0.00,0.00,0.00:|20.20.20.1:0:0.00,0.00,0.00,0.00:";
+
+	struct path *p1 = path_create_str(pstr1);
+	struct path *p2 = path_create_str(pstr2);
+
+	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+		PATH_DIFF_FLAG_FILL_MISSING ;
+
+  struct path_lczs *pl = path_diff(p1, p2, flags);
+	int *lcz_hops_old = path_lczs_hops_old(pl, 0);
+	int lcz_len_old = path_lczs_len_old(pl, 0);
+
+  if(lcz_len_old != 5) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  uint32_t dst;
+  inet_pton(AF_INET, "20.20.20.1", &dst);
+	struct event *ev =  event_create(p1, dst, lcz_hops_old, 
+      lcz_len_old, 1, "20221010010101", NULL);
+
+  struct ipath *ipath;
+  inet_pton(AF_INET, "20.20.20.2", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
+  inet_pton(AF_INET, "20.20.20.3", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  
+  inet_pton(AF_INET, "20.20.20.4", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
+  inet_pton(AF_INET, "20.20.20.5", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
+  inet_pton(AF_INET, "20.20.20.6", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
+  inet_pton(AF_INET, "20.20.20.7", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  
+  inet_pton(AF_INET, "20.20.20.8", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
+  
+  inet_pton(AF_INET, "20.20.20.9", &dst); 
+  ev_add_ipath_info(ev, dst,  1, 1, 1, 0);
+  ev_add_ipath_info(ev, dst,  2, 1, 2, 0);
+  ev_add_ipath_info(ev, dst,  3, 1, 3, 0);
+  ev_add_ipath_info(ev, dst,  4, 1, 4, 0);
+
+  event_create_groups(ev);
+
+  uint32_t dst_pop, dst_pop1, dst_pop2;
+  uint8_t verified;
+
+  inet_pton(AF_INET, "20.20.20.99", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  inet_pton(AF_INET, "20.20.20.8", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+
+  inet_pton(AF_INET, "20.20.20.9", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+  if(event_num_groups(ev) != 2) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  inet_pton(AF_INET, "20.20.20.4", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  inet_pton(AF_INET, "20.20.20.2", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+
+  inet_pton(AF_INET, "20.20.20.3", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+  if(event_num_groups(ev) != 1) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  inet_pton(AF_INET, "20.20.20.5", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_CHANGE);
+
+  inet_pton(AF_INET, "20.20.20.6", &dst_pop); 
+  verified = event_set_ipath_verified(ev, dst_pop);
+  if(!verified) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  if(event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+  event_update(ev, dst_pop, PROBE_FOUND_NOCHANGE);
+  //if(!event_is_verified(ev)) printf("%s:%d:%s: fail\n", __FILE__, __LINE__, __func__);
+
+  path_lczs_destroy(pl);
+  event_destroy((void*) ev);
+  path_destroy(p1);
+	path_destroy(p2);
+}
+  
+  
