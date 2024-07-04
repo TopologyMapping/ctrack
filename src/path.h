@@ -89,6 +89,15 @@ int pathhop_star(const struct pathhop *h);
 char * pathhop_tostr_short(const struct pathhop *h);
 uint32_t pathhop_get_iface_ip_from_hop(struct pathhop *hop, int iface_num);
 struct iface* pathhop_get_iface(struct pathhop *hop, int iface_num);
+struct pathhop* pathhop_create_copy(const struct pathhop *h);
+int pathhop_eq(const struct pathhop *h1,
+		const struct pathhop *h2, uint32_t flags);
+int pathhop_ttl(const struct pathhop *h);
+int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
+struct pathhop * pathhop_create_str(const char *cbuf,
+		struct timespec tstamp, int ttl);
+void pathhop_destroy(struct pathhop *h);
+
 int pathhop_nifaces(struct pathhop *hop);
 
 /* return the iface with the lowest time stamp. */

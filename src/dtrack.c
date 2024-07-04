@@ -389,11 +389,13 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 		int event_probed = 0;
 		while(dlist_size(dt->routing_event_waiting) || dt->routing_event_curr){
 			if(!dtrack_probe_routing_event(dt)){
+				dtrack_log_line(__func__, __LINE__, "unlocking");
 				pthread_mutex_unlock(&dt->mutex);
 				pthread_mutex_lock(&dt->mutex);
 			}
 			event_probed = 1;
 		}
+		dtrack_log_line(__func__, __LINE__, "no event to probe");
 		assert(dlist_size(dt->routing_event_waiting) == 0 && !dt->routing_event_curr);
 		if(event_probed){
 			dtrack_sleep(dt);
@@ -457,7 +459,7 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 
 	/* Verifies if the current event finished */
 	if(dt->routing_event_curr && event_is_verified(dt->routing_event_curr)){
-		logd(LOG_INFO, "%s: routing event (id=%"PRIu64") finished\n",	__func__,
+		logd(LOG_INFO, "%s: ev id=%"PRIu64" finished\n",	__func__,
 			event_id(dt->routing_event_curr));
 		if(event_is_pending_remap(dt->routing_event_curr)){
 			event_log_pending_remap(dt->routing_event_curr);
@@ -476,17 +478,23 @@ int dtrack_probe_routing_event(struct dtrack *dt){
 		return 0;
 	}
 
-	uint32_t dst;
-	uint8_t idx, flowid;
-	event_pop_ipath_info(dt->routing_event_curr, &dst, &idx, &flowid);
+	struct probe_info info = event_pop_ipath_info(dt->routing_event_curr);
 
-	if(dst == UINT32_MAX) return 0;
+	char dst_ipath[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(info.dst), dst_ipath, INET_ADDRSTRLEN);
 
-	dt->pending_probes++;
+	if(info.dst == UINT32_MAX) return 0;
 
 	char *timestr = dtrack_ident_str();
-	prober_probe(dt->prober, dst, idx + dt->initial_ttl,
-			flowid, timestr, event_id(dt->routing_event_curr));
+	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s pop %s\n", __func__,
+		event_id(dt->routing_event_curr), dst_ipath, timestr);
+
+	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s prob %s\n", __func__,
+		event_id(dt->routing_event_curr), dst_ipath, timestr);
+
+	dt->pending_probes++;
+	prober_probe(dt->prober, info.dst, info.ttl + dt->initial_ttl,
+			info.flowid, timestr, event_id(dt->routing_event_curr));
 	free(timestr);
 
 	return 1;
@@ -589,7 +597,8 @@ static void dtrack_sleep(struct dtrack *dt) /* {{{ */
 		dtrack_log_line(__func__, __LINE__, "waking");
 		pthread_mutex_lock(&dt->mutex);
 		// Interrupt budgetctl if there is a new event
-		if(dlist_size(dt->routing_event_waiting)) break;
+		if(dlist_size(dt->routing_event_waiting) || dt->routing_event_curr) 
+			break;
 	}
 
 	double budget = dt->budgetctrl ? dt->budget : dt->budgetfull;
@@ -637,20 +646,21 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 			dst_str, time_since_last_remap);
 	}
 
+	char answer_ipstr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &answer_ip, answer_ipstr, INET_ADDRSTRLEN);
+
 	int changed;
 	if(id == NO_ROUTING_EVENT){
 		changed = path_check_change(p, ttl, flowid, answer_ip);
 	} else {
-		uint32_t ip = event_get_ip_from_ipath(dt->routing_event_curr, dst, ttl);
-		changed = (ip != answer_ip);
+		changed = event_ipath_check_change(dt->routing_event_curr, dst, ttl, answer_ip);
+		logd(LOG_INFO, "%s: answer_ip=%s ttl=%d\n", __func__, answer_ipstr, ttl);
 		if(changed){
-			char *ipstr = strdup(inet_ntoa(*(struct in_addr *)&ip));
-			char *answer_ipstr = strdup(inet_ntoa(*(struct in_addr *)&answer_ip));
-			logd(LOG_INFO, "%s: routing event %d: %s (%d) changed from %s to %s, %d %u %u\n",
+			char *hopstr = event_ipath_hopstr(dt->routing_event_curr, dst, ttl);
+			logd(LOG_INFO, "%s: routing event %d: %s (%d) changed from %s to %s\n",
 				__func__, event_id(dt->routing_event_curr), dst_str, ttl,
-				ipstr, answer_ipstr, changed, ip, answer_ip);
-			free(ipstr);
-			free(answer_ipstr);
+				hopstr, answer_ipstr);
+			free(hopstr);
 		}
 	}
 	int status = changed ? DTRACK_PROBE_STATUS_CHANGE :
@@ -703,7 +713,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 		dtrack_log_line(__func__, __LINE__, "unlocking change no_remap");
 		return;
 	}
-
 
 	if(!path_check_change(p, ttl, flowid, answer_ip)){
 		pthread_mutex_unlock(&dt->mutex);
@@ -815,7 +824,7 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 		prober_request_destroy(req);
 	}
 	dtrack_update_remap_events(dt, dst);
-	logd(LOG_INFO, "%s: unlocking\n", __func__);
+	dtrack_log_line(__func__, __LINE__, "unlocking");
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 } /* }}} */
@@ -902,7 +911,7 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 	}
 
 	// Update dst status in each event
-	dtrack_update_ipath_events_change(dt, dst, pl, req->timestr);
+	// dtrack_update_ipath_events_change(dt, dst, pl, req->timestr);
 
 	// Process each Local Change Zone (LCZ)
 	dtrack_iface_add_ev(dt, oldpath);
@@ -994,20 +1003,16 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			struct pavl_map_trav trav;
 			struct path *ipath = map_t_first(&trav, info->dst2path, NULL);
 			for(; ipath; ipath = map_t_next(&trav, NULL)) {
-				struct iface *iface_ipath = iface_from_ip(ipath, ip);
-				assert(iface_ipath);	
-				uint8_t candidate_flowid = iface_random_flowid(iface_ipath);
-				uint8_t candidate_ttl = iface_ttl(iface_ipath);
 				uint32_t ipath_dst = path_dst(ipath);
-				
 				if(ipath_dst == dst) continue;
-
-				inet_ntop(AF_INET, &ipath_dst, ipath_dst_str, INET_ADDRSTRLEN);
-				inet_ntop(AF_INET, &ip, intersect_ip_str, INET_ADDRSTRLEN);
-				logd(LOG_INFO, "%s: ev_dst=%s ev_idx=%d ipath_dst=%s ipath_idx=%d intersecting_ip=%s\n",
-					__func__, ev_dst_str, lcz_ttl, ipath_dst_str, candidate_ttl, intersect_ip_str);
-				ev_add_ipath_info(ev, ipath_dst, candidate_ttl, candidate_flowid,
-					lcz_ttl, ip);				
+				
+				struct iface *if_ipath = iface_from_ip(ipath, ip);
+				assert(if_ipath);
+				uint8_t if_ttl = iface_ttl(if_ipath);
+				struct pathhop *hop_ipath = path_get_pathhop(ipath, if_ttl);
+				assert(hop_ipath && if_ttl == pathhop_ttl(hop_ipath));
+				assert(!pathhop_star(hop_ipath));
+				ev_add_ipath_info(ev, ipath_dst, lcz_ttl, hop_ipath);
 			}
 		}
 	}
@@ -1063,14 +1068,7 @@ void dtrack_update_ipath_events_nochange(struct dtrack *dt, uint32_t dst,
 	for(int i=0; i < num_events; i++){
 
 		struct event *ev = dlist_get_index(dt->routing_event_waiting, i);
-		
-		// int ev_enq_time = atoi(ev->path_enq_time);
-		// if(ev_enq_time >= remap_enq_time){
-		// 	logd(LOG_INFO,"%s: ipath %s skipped eventid=%"PRIu64"\n", 
-		// 		__func__, dst_str, event_id(ev));
-		// 	continue;
-		// } 
-		
+
 		if(!event_has_dst(ev, dst)) continue;
 		
 		int ipath_verified = event_set_ipath_verified(ev, dst);
@@ -1096,13 +1094,6 @@ void dtrack_update_ipath_events_change(struct dtrack *dt, uint32_t dst,\
 	for(int i=0; i < num_events; i++){
 		struct event *ev = dlist_get_index(dt->routing_event_waiting, i);
 		
-		//int ev_enq_time = atoi(ev->path_enq_time);
-		//if(ev_enq_time >= remap_enq_time){
-		//	logd(LOG_INFO,"%s: ipath %s skipped eventid=%"PRIu64"\n", 
-		//		__func__, dst_str, event_id(ev));
-		//	continue;
-		//} 
-		
 		if(!event_has_dst(ev, dst)) continue;
 		
 		int ipath_verified = event_set_ipath_verified(ev, dst);
@@ -1112,36 +1103,20 @@ void dtrack_update_ipath_events_change(struct dtrack *dt, uint32_t dst,\
 		for(int j=1; j < num_lczs; j++){
 			int *lcz_hops_old = path_lczs_hops_old(pl, j);
 			int lcz_len_old = path_lczs_len_old(pl, j);
-			int lcz_len_new = path_lczs_len_new(pl, j);
 
-			/* if the size of LCZ changes, any probe from branch will detect
-			  the change (FALSE) */
-			if(lcz_len_new != lcz_len_old){
-				int branch = lcz_hops_old[0];
-				for(int k=branch; k < MAX_PATH_LENGTH; k++){
-					int dst_status = event_check_dst(ev, dst, k);
-					if(dst_status == DST_INTERSECT){
-						logd(LOG_INFO,"%s: ipath %s set change size_diff eventid=%"PRIu64" ttl=%d\n", 
-							__func__, dst_str, event_id(ev), k);
-						event_update(ev, dst, DTRACK_PROBE_STATUS_CHANGE);
-						break;
-					}
+			// Check if the ipath has hops in common with the LCZ
+			for(int k=1; k < lcz_len_old; k++){ // skip branch
+				int lcz_ttl = lcz_hops_old[k];
+				int dst_status = event_check_dst(ev, dst, lcz_ttl);
+				if(dst_status == DST_INTERSECT){
+					logd(LOG_INFO,"%s: ipath %s set change eventid=%"PRIu64" ttl=%d\n", 
+						__func__, dst_str, event_id(ev), lcz_ttl);
+					event_update(ev, dst, DTRACK_PROBE_STATUS_CHANGE);
+					break;
 				}
-				if(dst_status == DST_INTERSECT) break;
-			} else {
-				// Check if the ipath has hops in common with the LCZ
-				for(int k=1; k < lcz_len_old; k++){ // skip branch
-					int lcz_ttl = lcz_hops_old[k];
-					int dst_status = event_check_dst(ev, dst, lcz_ttl);
-					if(dst_status == DST_INTERSECT){
-						logd(LOG_INFO,"%s: ipath %s set change size_equal eventid=%"PRIu64" ttl=%d\n", 
-							__func__, dst_str, event_id(ev), lcz_ttl);
-						event_update(ev, dst, DTRACK_PROBE_STATUS_CHANGE);
-						break;
-					}
-				}
-				if(dst_status == DST_INTERSECT) break;
 			}
+			if(dst_status == DST_INTERSECT) break;
+		
 		}
 
 		if(dst_status == DST_NOT_INTERSECT){
@@ -1223,7 +1198,10 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 		uint32_t dst, uint8_t ttl, const char *timestr)
 {
 
+	dtrack_log_line(__func__, __LINE__, "locking");
 	pthread_mutex_lock(&dt->mutex);
+	dtrack_log_line(__func__, __LINE__, "unlocking");
+
 
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
 

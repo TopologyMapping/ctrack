@@ -29,10 +29,8 @@
 
 // ---------------- IPaths -------------- //
 struct hop_ipath{
-  uint8_t idx;
-  uint8_t flowid;
   uint8_t idx_event;
-  uint32_t ip;
+  struct pathhop *hop;
 };
 
 struct ipath {
@@ -43,8 +41,8 @@ struct ipath {
 };
 
 struct ipath* ipath_create(uint32_t dst);
-void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t idx,
-    uint8_t flowid, uint8_t idx_event, uint32_t intersect_ip);
+void ipath_add_hop_to_ipath(struct ipath *ipath, uint8_t ttl_lcz, 
+    struct pathhop *hop);
 int16_t ipath_get_intersection_size(struct ipath*);
 struct hop_ipath* ipath_get_ipath_hop_by_lcz_hop(struct ipath *ipath, 
     uint8_t idx_event);
@@ -76,9 +74,14 @@ void group_destroy(void *data);
 
 // // ---------------- Event -------------- //
 struct hop_lcz {
-  uint8_t idx;
   int probes_sent;
-  char *hopstr;
+  struct pathhop *hop;
+};
+
+struct probe_info{
+  uint32_t dst;
+  uint8_t ttl;
+  uint8_t flowid;
 };
 
 struct event {
@@ -100,14 +103,15 @@ struct event {
 struct event* event_create(struct path *lcz_path, uint32_t dst, 
     int *lcz_hops_old, uint8_t lcz_size, uint64_t id, char *path_enq_time, 
     struct cyclic *fd);
-void ev_add_ipath_info(struct event *event, uint32_t dst, uint8_t cttl, 
-    uint8_t cflowid, uint8_t lcz_ttl, uint32_t intersect_ip);
+void ev_add_ipath_info(struct event *event, uint32_t dst,
+    uint8_t lcz_ttl, struct pathhop *hop);
 void event_create_groups(struct event *event);
-void event_pop_ipath_info(struct event *event, uint32_t *dst, 
-    uint8_t *idx_ipath, uint8_t *flowid);
-uint32_t event_get_ip_from_ipath(struct event *event, uint32_t dst, int idx);
+struct probe_info event_pop_ipath_info(struct event *event);
+int event_ipath_contains_ip(struct event *event, uint32_t dst, uint32_t ip);
 void event_update(struct event *event, uint32_t dst, int status);
 uint64_t event_id(struct event *event);
+int event_ipath_check_change(struct event *event, uint32_t dst, int ttl, uint32_t ip);
+char *event_ipath_hopstr(struct event *event, uint32_t dst, int ttl);
 int event_is_verified(struct event *event);
 int event_num_groups(struct event *event);
 struct group* event_get_group(struct event *event, int index);
@@ -118,15 +122,14 @@ void event_add_remap(struct event *event, uint32_t dst);
 void event_delete_remap(struct event *event, uint32_t dst);
 int event_is_pending_remap(struct event *event);
 void event_newpath(struct event *event, uint32_t dst);
-int event_cmp_int(void *v1, void *v2, void *dummy);
 int event_is_equal(struct event *ev1, struct event *ev2);
 void event_destroy(void *data);
 
 /*logs*/
-void event_log_pending_remap(struct event *ev);
 void event_log_init(struct event *ev);
 void event_log_repeated(struct event *ev);
 void event_log_end(struct event *ev);
+void event_log_pending_remap(struct event *ev);
 void event_log_asn_info(uint32_t ev, int branch_asn, float percentage, 
     int branch_ttl, struct cyclic *fd);
 

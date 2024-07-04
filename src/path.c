@@ -91,14 +91,7 @@ static void path_diff_fix_stars(struct path *p1, struct path *p2,
 static int path_diff_fix_stars_1hop(struct path *p1,
 		struct path *p2, int i1, int i2, int j1, int j2);
 
-static struct pathhop * pathhop_create_copy(const struct pathhop *h);
-static struct pathhop * pathhop_create_str(const char *cbuf,
-		struct timespec tstamp, int ttl);
-static void pathhop_destroy(struct pathhop *h);
-static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip);
 static char * pathhop_tostr(const struct pathhop *h);
-static int pathhop_eq(const struct pathhop *h1,
-		const struct pathhop *h2, uint32_t flags);
 static void pathhop_dst_first(struct pathhop *h, uint32_t dst);
 
 static struct iface * iface_create(uint32_t dst, uint8_t ttl);
@@ -634,6 +627,7 @@ static void path_set_hop(struct path *p, int ttl, struct pathhop *h) /* {{{ */
 	path_add_ifaces(p, h);
 	/* no path_del_ifaces because current hop is either NULL or a STAr */
 	if(p->hops[ttl]) pathhop_destroy(p->hops[ttl]);
+	h->ttl = ttl; // ttl must be the same as the index in the path
 	p->hops[ttl] = h;
 } /* }}} */
 
@@ -668,7 +662,7 @@ void path_lczs_destroy(struct path_lczs *pl){ /* {{{ */
 /*****************************************************************************
  * pathhop implementations
  ****************************************************************************/
-static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
+struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 {
 	int i;
 	struct pathhop *newh;
@@ -688,7 +682,7 @@ static struct pathhop * pathhop_create_copy(const struct pathhop *h) /* {{{ */
 	return newh;
 } /* }}} */
 
-static struct pathhop * pathhop_create_str(const char *cbuf, /* {{{ */
+struct pathhop * pathhop_create_str(const char *cbuf, /* {{{ */
 		struct timespec tstamp, int ttl)
 {
 	struct pathhop *hop;
@@ -730,7 +724,7 @@ static struct pathhop * pathhop_create_str(const char *cbuf, /* {{{ */
 	return NULL;
 } /* }}} */
 
-static void pathhop_destroy(struct pathhop *h) /* {{{ */
+void pathhop_destroy(struct pathhop *h) /* {{{ */
 {
 	int i;
 	for(i = 0; i < h->nifaces; i++) iface_destroy(h->ifaces[i]);
@@ -805,7 +799,7 @@ char * pathhop_tostr_short(const struct pathhop *h) /* {{{ */
 	return buf;
 } /* }}} */
 
-static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip) /* {{{ */
+int pathhop_contains_ip(const struct pathhop *h, uint32_t ip) /* {{{ */
 {
 	int i;
 	for(i = 0; i < h->nifaces; i++) {
@@ -814,7 +808,7 @@ static int pathhop_contains_ip(const struct pathhop *h, uint32_t ip) /* {{{ */
 	return 0;
 } /* }}} */
 
-static int pathhop_eq(const struct pathhop *h1, /* {{{ */
+int pathhop_eq(const struct pathhop *h1, /* {{{ */
 		const struct pathhop *h2, uint32_t flags)
 {
 	if(flags & PATH_DIFF_FLAG_IGNORE_BALANCERS) {
@@ -835,6 +829,11 @@ int pathhop_star(const struct pathhop *h) /* {{{ */
 	if(h->ifaces[0]->ip != UINT32_MAX) return 0;
 	return 1;
 } /* }}} */
+
+int pathhop_ttl(const struct pathhop *h) /* {{{ */
+{
+	return h->ttl;
+} 
 
 static void pathhop_dst_first(struct pathhop *h, uint32_t dst) /* {{{ */
 {
