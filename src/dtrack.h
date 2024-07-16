@@ -16,6 +16,9 @@
 #define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
 #define DTRACK_SCAMPER_INSTANCES 100
+#define DTRACK_PROBE_STATUS_MATCH 0
+#define DTRACK_PROBE_STATUS_CHANGE 1
+#define NO_ROUTING_EVENT 0
 
 struct dtrack {
 	/* configuration: */
@@ -39,6 +42,7 @@ struct dtrack {
 	struct timespec realloc_tstamp;
 	struct timespec realloc_period;
 	int pending_probes;
+	int ev_pending_probes;
 
 	/* remapping queues: */
 	struct pavl_map *retrace_all;
@@ -69,6 +73,9 @@ struct dtrack {
 	pthread_t thread;
 	pthread_t thread_events;
 	pthread_mutex_t mutex;
+	pthread_cond_t cond_dtrack;
+	pthread_cond_t cond_events;
+	pthread_cond_t cond_evprobe;
 
 	/* routing event: */
 	struct dlist *events_fifo;
@@ -93,5 +100,11 @@ struct ifinfoev{
 
 struct dtrack * dtrack_create(struct opts *opts);
 void dtrack_destroy(struct dtrack *dt);
+void dtrack_store_probe(const struct dtrack *dt,
+		const struct path *p, uint8_t ttl, uint8_t flowid,
+		uint32_t answer_ip, int status, const char *timestr,
+		uint64_t id);
+void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
+		uint32_t dst, uint8_t ttl, const char *timestr);
 
 #endif

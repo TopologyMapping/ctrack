@@ -34,15 +34,21 @@ typedef void (*prober_probe_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *user_data, char *triggertime, 
 		uint64_t routing_event_id);
 
+/* this function returns the result of a probe on a path to the caller.
+ * [answer_ip] will be UINT32_MAX if there is no answer. */
+typedef void (*prober_event_cb)(uint32_t dst, uint8_t ttl, uint8_t flowid,
+		uint32_t answer_ip, void *user_data, char *triggertime, 
+		uint64_t routing_event_id);
+
 /* a prober is a dtrack-oriented wrapper around paris-traceroute and the
  * confirm module. [device] should be the name of the interface used by the
  * confirmation module to send probes, e.g., eth0 (paris-traceroute picks its
  * interface independently). [probe_cb] and [trace_cb] get called with
  * [user_data] when the confirmation modules answers a probe request and when
  * paris-traceroute finishes running a trace request, respectively. */
-struct prober * prober_create(const struct opts *opts,
-		prober_probe_cb probe_cb, prober_trace_cb trace_cb,
-		void *user_data);
+struct prober * prober_create(const struct opts *opts, /* {{{ */
+		prober_probe_cb p, prober_trace_cb t, prober_event_cb e, 
+		void *cb_data);
 void prober_destroy(struct prober *p);
 
 /* uses the confirm module to send a probe to a given [dst], [ttl], using a

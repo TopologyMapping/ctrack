@@ -21,11 +21,7 @@
 #include "curlpost.h"
 #include "cyc.h"
 
-#define DTRACK_PROBE_STATUS_MATCH 0
-#define DTRACK_PROBE_STATUS_CHANGE 1
 #define MIN_SEC_BETWEEN_REMAPS 300
-
-#define NO_ROUTING_EVENT 0
 #define DEFAULT_FLOWID 1
 
 /*****************************************************************************
@@ -42,8 +38,6 @@ static void * dtrack_thread(void * vtrack);
 static void * dtrack_thread_alloc(void * vtrack);
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst);
 static void dtrack_sleep(struct dtrack *dt);
-static void dtrack_retrace_enqueue(struct dtrack *dt, int tool,
-	uint32_t dst, uint8_t ttl, const char *timestr);
 
 static void dtrack_retrace_next(struct dtrack *dt);
 
@@ -70,12 +64,6 @@ static void dtrack_store_remap_probe(const struct dtrack *dt,
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np,
 		const char *timestr, const char *type, int nprobes);
-
-static void dtrack_store_probe(const struct dtrack *dt,
-		const struct path *p, uint8_t ttl, uint8_t flowid,
-		uint32_t answer_ip, int status, const char *timestr,
-		uint64_t id);
-
 
 static void dtrack_budget_remap_start(struct dtrack *dt, struct probereq *req);
 static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
@@ -164,6 +152,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	dt->retrace_curr = map_create(map_cmp_uint32, NULL, NULL);
 	if(!dt->retrace_curr) goto out_retrace_curr;
 	dt->pending_probes = 0;
+	dt->ev_pending_probes = 0;
 
 	dt->iface2info = map_create(iface_cmp_ip_ttl_data, NULL, NULL);
 	dt->iface2infoev = map_create(iface_cmp_ip_data, NULL, NULL);
@@ -175,7 +164,8 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 
 	dt->alloc = alloc_create(opts, dt->tstamp, dt);
 	if(!dt->alloc) goto out_pathdb;
-	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, dt);
+	dt->prober = prober_create(opts, dtrack_probe_cb, dtrack_trace_cb, 
+		event_probe_cb, dt);
 	if(!dt->prober) goto out_alloc;
 	dt->seq = seq_create(dt->dstlist, dt->dstcnt);
 	if(!dt->seq) goto out_prober;
@@ -239,6 +229,15 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 	pthread_mutex_init(&dt->mutex, &mattr);
 	pthread_mutexattr_destroy(&mattr);
 
+	int ret;
+	ret = pthread_cond_init(&dt->cond_dtrack, NULL);
+	if(ret) goto out_mutex;
+	ret = pthread_cond_init(&dt->cond_events, NULL);
+	if(ret) goto out_mutex;
+	ret = pthread_cond_init(&dt->cond_evprobe, NULL);
+	if(ret) goto out_mutex;
+
+
 	timespec_fromdouble(0.0, &dt->realloc_tstamp);
 	timespec_fromdouble(opts->realloc_period, &dt->realloc_period);
 	dt->initial_rates_updated = 0;
@@ -265,7 +264,7 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	if(pthread_create(&dt->thread, NULL, dtrack_thread, dt)) goto out_mutex;
-	// if(pthread_create(&dt->thread_events, NULL, dtrack_events_thread, dt)) goto out_mutex;
+	if(pthread_create(&dt->thread_events, NULL, event_thread, dt)) goto out_mutex;
 
 	srand(time(NULL)); // For events
 
@@ -327,6 +326,7 @@ void dtrack_destroy(struct dtrack *dt) /* {{{ */
 	void *r;
 	dt->flags |= DTRACK_FLAG_STOP;
 	i = pthread_join(dt->thread, &r);
+	i = pthread_join(dt->thread_events, &r);
 	logd(LOG_INFO, "%s: alloc_destroy\n",	__func__);
 	pthread_mutex_unlock(&dt->mutex);
 	alloc_destroy(dt->alloc);
@@ -387,21 +387,14 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 		// }
 		logd(LOG_INFO, "%s: event_list (%d)\n", __func__, dlist_size(dt->routing_event_waiting));
 		int event_probed = 0;
-		while(dlist_size(dt->routing_event_waiting) || dt->routing_event_curr){
-			if(!dtrack_probe_routing_event(dt)){
-				dtrack_log_line(__func__, __LINE__, "unlocking");
-				pthread_mutex_unlock(&dt->mutex);
-				pthread_mutex_lock(&dt->mutex);
-			}
-			event_probed = 1;
-		}
-		dtrack_log_line(__func__, __LINE__, "no event to probe");
-		assert(dlist_size(dt->routing_event_waiting) == 0 && !dt->routing_event_curr);
-		if(event_probed){
+		if(dlist_size(dt->routing_event_waiting) || dt->routing_event_curr){
+			pthread_cond_signal(&dt->cond_events);
+			logd(LOG_INFO, "%s: wait\n", __func__);
+			pthread_cond_wait(&dt->cond_dtrack, &dt->mutex);
+			logd(LOG_INFO, "%s: woke\n", __func__);
 			dtrack_sleep(dt);
-			continue;
 		}
-	
+		
 		dtrack_log_line(__func__, __LINE__, "detection probe");
 		/* When dtrack_probe_routing_event returns 0, we send
 			a dtrack probe to find change. First, we select a
@@ -454,51 +447,6 @@ static void * dtrack_thread(void * vtrack) /* {{{ */
 	loge(LOG_DEBUG, __FILE__, __LINE__);
 	pthread_exit(0);
 } /* }}} */
-
-int dtrack_probe_routing_event(struct dtrack *dt){
-
-	/* Verifies if the current event finished */
-	if(dt->routing_event_curr && event_is_verified(dt->routing_event_curr)){
-		logd(LOG_INFO, "%s: ev id=%"PRIu64" finished\n",	__func__,
-			event_id(dt->routing_event_curr));
-		if(event_is_pending_remap(dt->routing_event_curr)){
-			event_log_pending_remap(dt->routing_event_curr);
-			dlist_push_right(dt->routing_event_remapping,
-				dt->routing_event_curr);
-		} else {
-			event_log_end(dt->routing_event_curr);
-			event_destroy(dt->routing_event_curr);
-		}
-		dt->routing_event_curr = NULL;
-	}
-
-	if(!dt->routing_event_curr) {
-		dt->routing_event_curr = dlist_pop_left(dt->routing_event_waiting);
-		if(!dt->routing_event_curr) assert(dlist_size(dt->routing_event_waiting) == 0);
-		return 0;
-	}
-
-	struct probe_info info = event_pop_ipath_info(dt->routing_event_curr);
-
-	char dst_ipath[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &(info.dst), dst_ipath, INET_ADDRSTRLEN);
-
-	if(info.dst == UINT32_MAX) return 0;
-
-	char *timestr = dtrack_ident_str();
-	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s pop %s\n", __func__,
-		event_id(dt->routing_event_curr), dst_ipath, timestr);
-
-	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s prob %s\n", __func__,
-		event_id(dt->routing_event_curr), dst_ipath, timestr);
-
-	dt->pending_probes++;
-	prober_probe(dt->prober, info.dst, info.ttl + dt->initial_ttl,
-			info.flowid, timestr, event_id(dt->routing_event_curr));
-	free(timestr);
-
-	return 1;
-}
 
 static void dtrack_probe_dst(struct dtrack *dt, uint32_t dst) /* {{{ */
 {
@@ -629,9 +577,8 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &(dst), dst_str, INET_ADDRSTRLEN);
 
-	dtrack_log_line(__func__, __LINE__, "locking");
+	logd(LOG_INFO, "%s: locking\n", __func__);
 	pthread_mutex_lock(&dt->mutex);
-	dtrack_log_line(__func__, __LINE__, "locked");
 
 	struct path *p = map_find(dt->dst2path, &dst, NULL);
 	if(!p) goto out_nopath;
@@ -641,104 +588,20 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	clock_gettime(CLOCK_REALTIME, &now);
 	double time_since_last_remap = timespec_sub_double(now, ptime);	
 
-	if(time_since_last_remap < MIN_SEC_BETWEEN_REMAPS){
-		logd(LOG_INFO, "%s: dst %s was remapped %lf seconds ago!\n", __func__, 
-			dst_str, time_since_last_remap);
-	}
-
-	char answer_ipstr[INET_ADDRSTRLEN] = "0.0.0.0";
-	inet_ntop(AF_INET, &answer_ip, answer_ipstr, INET_ADDRSTRLEN);
-
-	int changed;
-	if(id == NO_ROUTING_EVENT){
-		changed = path_check_change(p, ttl, flowid, answer_ip);
-	} else {
-		changed = event_ipath_check_change(dt->routing_event_curr, dst, ttl, answer_ip);
-		logd(LOG_INFO, "%s: answer_ip=%s ttl=%d\n", __func__, answer_ipstr, ttl);
-		if(changed){
-			char *hopstr = event_ipath_hopstr(dt->routing_event_curr, dst, ttl);
-			logd(LOG_INFO, "%s: routing event %d: %s (%d) changed from %s to %s\n",
-				__func__, event_id(dt->routing_event_curr), dst_str, ttl,
-				hopstr, answer_ipstr);
-			free(hopstr);
+	char *timestr = dtrack_ident_str();
+	int status = DTRACK_PROBE_STATUS_MATCH;	
+	if(path_check_change(p, ttl, flowid, answer_ip)){
+		status = DTRACK_PROBE_STATUS_CHANGE;
+		if(time_since_last_remap >= MIN_SEC_BETWEEN_REMAPS){
+			dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
 		}
 	}
-	int status = changed ? DTRACK_PROBE_STATUS_CHANGE :
-			DTRACK_PROBE_STATUS_MATCH;
-
 	dtrack_store_probe(dt, p, ttl + dt->initial_ttl, flowid, answer_ip,
 			status, triggertime, id);
 	dt->pending_probes--;
-
-	/* Uses the probe result to update all waiting events. */
-	// dtrack_update_ipath_events_probe(dt, dst, status, ttl, triggertime);
-
-	/* It is not a verification probe but a detection probe. */
-	if(id == NO_ROUTING_EVENT){
-		// Detection probes that find changes must wait a minimum time before remap the
-		// same destination.
-		if(time_since_last_remap >= MIN_SEC_BETWEEN_REMAPS && status == DTRACK_PROBE_STATUS_CHANGE){
-			char *timestr = dtrack_ident_str();
-			dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
-			free(timestr);
-		}
-		pthread_mutex_unlock(&dt->mutex);
-		dtrack_log_line(__func__, __LINE__, "unlocking no_event");
-		return;
-	}
-
-	/* Routing events are sequential, thus all probes must return
-		before DTrack go to the next routing event.	*/
-	assert(id == event_id(dt->routing_event_curr));
-	event_update(dt->routing_event_curr, dst, status);
-
-	/* Verification probe did not find any changes. */
-	if(status == DTRACK_PROBE_STATUS_MATCH) {
-		pthread_mutex_unlock(&dt->mutex);
-		dtrack_log_line(__func__, __LINE__, "unlocking no_change");
-		return;
-	}
-
-	// Log if verification probe discovered a change that dtrack missed!
-	if(!map_find(dt->retrace_all, &dst, NULL) && id != NO_ROUTING_EVENT){
-		logd(LOG_INFO, "%s: newpath found for: %s (%d)\n", __func__, dst_str,
-			map_count(dt->retrace_all));
-		event_newpath(dt->routing_event_curr, dst);
-	}
-	
-	/* As detection probes that found change, verification probes also 
-		need to wait a minimum time before remap the same destination. */
-	if(!(time_since_last_remap >= MIN_SEC_BETWEEN_REMAPS)){
-		pthread_mutex_unlock(&dt->mutex);
-		dtrack_log_line(__func__, __LINE__, "unlocking change no_remap");
-		return;
-	}
-
-	if(!path_check_change(p, ttl, flowid, answer_ip)){
-		pthread_mutex_unlock(&dt->mutex);
-		dtrack_log_line(__func__, __LINE__, "path already updated");
-		return;	
-	}
-		
-	dtrack_log_line(__func__, __LINE__, "path enqueue");
-	char *timestr = dtrack_ident_str();
-	dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
 	free(timestr);
 	
-	/* Priorize remappings from routing events */
-	struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
-	assert(req);
-	event_add_remap(dt->routing_event_curr, req->dst);
-
-	if(!map_find(dt->retrace_curr, &dst, NULL)){
-		req = dlist_find_remove(dt->retrace_fifo, req,
-				prober_request_cmp_dst, NULL);
-		assert(req && status == DTRACK_PROBE_STATUS_CHANGE);
-		req->routing_event_id = id;
-		dlist_push_right(dt->retrace_fifo_events, req);
-	}
-
-	dtrack_log_line(__func__, __LINE__, "unlocking change");
+	logd(LOG_INFO, "%s: unlocking\n", __func__);
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 
@@ -747,7 +610,6 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
 	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
 	pthread_mutex_unlock(&dt->mutex);
-	return;
 } /* }}} */
 
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
@@ -925,11 +787,11 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		}
 
 		// Print data to debug
-		if(ev){
-			dtrack_print_lcz(oldpath, newpath, pl, dst, i, ev->id, dt);
-		} else {
-			dtrack_print_lcz(oldpath, newpath, pl, dst, i, req->routing_event_id, dt);
-		}
+		// if(ev){
+		// 	dtrack_print_lcz(oldpath, newpath, pl, dst, i, ev->id, dt);
+		// } else {
+		// 	dtrack_print_lcz(oldpath, newpath, pl, dst, i, req->routing_event_id, dt);
+		// }
 	}
 
 	dtrack_iface_delete_ev(dt, oldpath);
@@ -1194,7 +1056,7 @@ void dtrack_update_remap_events(struct dtrack *dt, uint32_t dst){
 	dtrack_log_line(__func__, __LINE__, "end");
 }
 
-static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
+void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 		uint32_t dst, uint8_t ttl, const char *timestr)
 {
 
@@ -1428,7 +1290,7 @@ static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
 	free(pstr);
 } /* }}} */
 
-static void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
+void dtrack_store_probe(const struct dtrack *dt, /* {{{ */
 		const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t hop, int status, const char *timestr,
 		uint64_t id)

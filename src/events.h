@@ -103,6 +103,9 @@ struct event {
 struct event* event_create(struct path *lcz_path, uint32_t dst, 
     int *lcz_hops_old, uint8_t lcz_size, uint64_t id, char *path_enq_time, 
     struct cyclic *fd);
+void event_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
+		uint32_t answer_ip, void *vtrack, char *triggertime, uint64_t id);
+void * event_thread(void *vtrack);
 void ev_add_ipath_info(struct event *event, uint32_t dst,
     uint8_t lcz_ttl, struct pathhop *hop);
 void event_create_groups(struct event *event);

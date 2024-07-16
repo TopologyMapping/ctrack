@@ -23,6 +23,7 @@
 struct prober {
 	prober_probe_cb probe_cb;
 	prober_trace_cb trace_cb;
+	prober_event_cb event_cb;
 	void *cb_data;
 	struct confirm *confirm;
 	char *scamper_path;
@@ -58,11 +59,13 @@ static void prober_tracedata_destroy(struct tracedata *data);
  * public implementations
  ****************************************************************************/
 struct prober * prober_create(const struct opts *opts, /* {{{ */
-		prober_probe_cb p, prober_trace_cb t, void *cb_data) {
+		prober_probe_cb p, prober_trace_cb t, prober_event_cb e, 
+		void *cb_data) {
 	struct prober *prober = malloc(sizeof(struct prober));
 	if(!prober) logea(__FILE__, __LINE__, NULL);
 	prober->probe_cb = p;
 	prober->trace_cb = t;
+	prober->event_cb = e;
 	prober->cb_data = cb_data;
 	prober->initial_ttl = opts->initial_ttl;
 	prober->scamper_port = opts->scamper_port;
@@ -155,8 +158,13 @@ static void prober_probe_reply(struct confirm_query *q) /* {{{ */
 			q->ttl, q->flowid, ipaddr);
 
 	struct prober *p = (struct prober *)q->data;
-	p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, 
-		q->triggertime, q->routing_event_id);
+	if(q->routing_event_id == 0){
+		p->probe_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, 
+			q->triggertime, q->routing_event_id);
+	} else {
+		p->event_cb(q->dst, q->ttl, q->flowid, q->ip, p->cb_data, 
+			q->triggertime, q->routing_event_id);
+	}
 
 	confirm_query_destroy(q);
 	p->refcnt--;

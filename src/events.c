@@ -13,8 +13,9 @@ void event_set_group_done(struct event *ev, struct group *group);
 int group_cmp_int(void *v1, void *v2, void *dummy);
 int ipath_cmp_int(void *v1, void *v2, void *dummy);
 
-static char * event_ident_str(void);
+int event_probe(struct dtrack *dt);
 
+static char * event_ident_str(void);
 /* ----------------  Intersecting path functions ----------------- */
 struct ipath* ipath_create(uint32_t dst)
 { 
@@ -199,6 +200,165 @@ struct event* event_create(struct path *lcz_path, uint32_t dst,
     }
   }
   return event;
+}
+
+void * event_thread(void *vtrack){
+  struct dtrack *dt = (struct dtrack *)vtrack;
+  pthread_mutex_lock(&dt->mutex);
+  while(!(dt->flags & DTRACK_FLAG_STOP)){
+
+    dt->routing_event_curr = dlist_pop_left(dt->routing_event_waiting);
+    while(dt->routing_event_curr){
+
+      /* Send all probes possible for an event */
+      logd(LOG_INFO, "%s: wait1\n", __func__);
+      while(event_probe(dt)) dt->ev_pending_probes++;
+
+      if(dt->ev_pending_probes){
+        logd(LOG_INFO, "%s: wait2\n", __func__);
+        pthread_cond_wait(&dt->cond_evprobe, &dt->mutex);
+        logd(LOG_INFO, "%s: woke1\n", __func__);
+      }
+
+      /* Check if the routing event is done */
+      if(!event_is_verified(dt->routing_event_curr)) continue;
+
+      logd(LOG_INFO, "%s: event verified\n", __func__);
+
+      /* If the event is done, log it and get the next one. Although,
+        if the event is waiting for remaps, we move it to a queue in
+        order to wait it to finish. Otherwise, we just destrou the event. */
+      if(event_is_pending_remap(dt->routing_event_curr)){
+        event_log_pending_remap(dt->routing_event_curr);
+        dlist_push_right(dt->routing_event_remapping,
+          dt->routing_event_curr);
+      } else {
+        event_log_end(dt->routing_event_curr);
+        event_destroy(dt->routing_event_curr);
+      }
+      dt->routing_event_curr = dlist_pop_left(dt->routing_event_waiting);
+      if(!dt->routing_event_curr) assert(dlist_size(dt->routing_event_waiting) == 0);
+    }
+    assert(dlist_size(dt->routing_event_waiting) == 0);
+    pthread_cond_signal(&dt->cond_dtrack);
+    pthread_cond_wait(&dt->cond_events, &dt->mutex);
+    logd(LOG_INFO, "%s: woke2\n", __func__);
+  }
+}
+
+void event_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
+		uint32_t answer_ip, void *vtrack, char *triggertime, uint64_t id){
+	struct dtrack *dt = (struct dtrack *)vtrack;
+	ttl -= dt->initial_ttl; /* arrays start counting from zero, routers at 1 */
+
+  /* Routing events are sequential, thus all probes must return
+	before DTrack go to the next routing event.	*/
+	assert(id == event_id(dt->routing_event_curr));
+
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(dst), dst_str, INET_ADDRSTRLEN);
+
+	logd(LOG_INFO, "%s: locking\n", __func__);
+	pthread_mutex_lock(&dt->mutex);
+
+	struct path *p = map_find(dt->dst2path, &dst, NULL);
+	if(!p) goto out_nopath;
+
+	char answer_ipstr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &answer_ip, answer_ipstr, INET_ADDRSTRLEN);
+
+	int changed = event_ipath_check_change(dt->routing_event_curr, dst, ttl, answer_ip);
+	int status = DTRACK_PROBE_STATUS_MATCH;
+  if(changed){
+    status = DTRACK_PROBE_STATUS_CHANGE;
+    char *hopstr = event_ipath_hopstr(dt->routing_event_curr, dst, ttl);
+    logd(LOG_INFO, "%s: routing event %d: %s (%d) changed from %s to %s\n",
+      __func__, event_id(dt->routing_event_curr), dst_str, ttl,
+      hopstr, answer_ipstr);
+    free(hopstr);
+	}
+
+	dtrack_store_probe(dt, p, ttl + dt->initial_ttl, flowid, answer_ip,
+			status, triggertime, id);
+	dt->ev_pending_probes--;
+
+	event_update(dt->routing_event_curr, dst, status);
+
+	// Verification probe did not find any changes. */
+	if(status == DTRACK_PROBE_STATUS_MATCH) {
+    pthread_cond_signal(&dt->cond_evprobe);
+		pthread_mutex_unlock(&dt->mutex);
+		return;
+	}
+
+	// Log if verification probe discovered a change that dtrack missed!
+	if(!map_find(dt->retrace_all, &dst, NULL) && id != NO_ROUTING_EVENT){
+		logd(LOG_INFO, "%s: newpath found for: %s (%d)\n", __func__, dst_str,
+			map_count(dt->retrace_all));
+		event_newpath(dt->routing_event_curr, dst);
+	}
+
+  // If the path is already updated, do not enqueue it again. 
+	if(!path_check_change(p, ttl, flowid, answer_ip)){
+    pthread_cond_signal(&dt->cond_evprobe);
+		pthread_mutex_unlock(&dt->mutex);
+		logd(LOG_INFO, "%s: path already updated\n", __func__);
+		return;	
+	}
+		
+	char *timestr = event_ident_str();
+	dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
+	free(timestr);
+	
+	/* Priorize remappings from routing events */
+	struct probereq *req = map_find(dt->retrace_all, &dst, NULL);
+	assert(req);
+	event_add_remap(dt->routing_event_curr, req->dst);
+
+	if(!map_find(dt->retrace_curr, &dst, NULL)){
+		req = dlist_find_remove(dt->retrace_fifo, req,
+				prober_request_cmp_dst, NULL);
+		assert(req && status == DTRACK_PROBE_STATUS_CHANGE);
+		req->routing_event_id = id;
+		dlist_push_right(dt->retrace_fifo_events, req);
+	}
+
+	logd(LOG_INFO, "%s: unlocking\n", __func__);
+  pthread_cond_signal(&dt->cond_evprobe);
+	pthread_mutex_unlock(&dt->mutex);
+	return;
+
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+	out_nopath:
+	inet_ntop(AF_INET, &dst, addr, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s: probe to untracked dst %s\n", __func__, addr);
+  pthread_cond_signal(&dt->cond_evprobe);
+	pthread_mutex_unlock(&dt->mutex);
+	return;
+}
+
+int event_probe(struct dtrack *dt){
+
+  struct event *ev = dt->routing_event_curr;
+	struct probe_info info = event_pop_ipath_info(ev);
+
+	char dst_ipath[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(info.dst), dst_ipath, INET_ADDRSTRLEN);
+
+	if(info.dst == UINT32_MAX) return 0;
+
+	char *timestr = event_ident_str();
+	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s pop %s\n", __func__,
+		event_id(ev), dst_ipath, timestr);
+
+	logd(LOG_INFO, "%s: ev (id=%"PRIu64") %s prob %s\n", __func__,
+		event_id(ev), dst_ipath, timestr);
+
+	prober_probe(dt->prober, info.dst, info.ttl + dt->initial_ttl,
+			info.flowid, timestr, event_id(ev));
+	free(timestr);
+
+	return 1;
 }
 
 void ev_add_ipath_info(struct event *event, uint32_t dst,
