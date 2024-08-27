@@ -267,8 +267,10 @@ void event_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	char answer_ipstr[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &answer_ip, answer_ipstr, INET_ADDRSTRLEN);
 
-	int changed = event_ipath_check_change(dt->routing_event_curr, dst, ttl, answer_ip);
 	int status = DTRACK_PROBE_STATUS_MATCH;
+	int changed = event_ipath_check_change(dt->routing_event_curr, 
+      dst, ttl, answer_ip);
+
   if(changed){
     status = DTRACK_PROBE_STATUS_CHANGE;
     char *hopstr = event_ipath_hopstr(dt->routing_event_curr, dst, ttl);
@@ -292,22 +294,25 @@ void event_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	}
 
 	// Log if verification probe discovered a change that dtrack missed!
-	if(!map_find(dt->retrace_all, &dst, NULL) && id != NO_ROUTING_EVENT){
-		logd(LOG_INFO, "%s: newpath found for: %s (%d)\n", __func__, dst_str,
-			map_count(dt->retrace_all));
+	if(!map_find(dt->retrace_all, &dst, NULL)){
+    assert(id != NO_ROUTING_EVENT);
+		logd(LOG_INFO, "%s: newpath found for: %s (%d) id=%"PRIu64"\n", __func__, dst_str,
+			map_count(dt->retrace_all), id);
 		event_newpath(dt->routing_event_curr, dst);
 	}
 
   // If the path is already updated, do not enqueue it again. 
 	if(!path_check_change(p, ttl, flowid, answer_ip)){
+    logd(LOG_INFO, "%s: path already updated\n", __func__);
     pthread_cond_signal(&dt->cond_evprobe);
 		pthread_mutex_unlock(&dt->mutex);
-		logd(LOG_INFO, "%s: path already updated\n", __func__);
 		return;	
 	}
-		
+	
+  logd(LOG_INFO, "%s: enqueueing ipath\n", __func__);
 	char *timestr = event_ident_str();
-	dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
+	dtrack_retrace_enqueue(dt, dt->tools, dst, 
+    ttl + dt->initial_ttl, timestr, id);
 	free(timestr);
 	
 	/* Priorize remappings from routing events */
@@ -315,13 +320,14 @@ void event_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	assert(req);
 	event_add_remap(dt->routing_event_curr, req->dst);
 
-	if(!map_find(dt->retrace_curr, &dst, NULL)){
-		req = dlist_find_remove(dt->retrace_fifo, req,
-				prober_request_cmp_dst, NULL);
-		assert(req && status == DTRACK_PROBE_STATUS_CHANGE);
-		req->routing_event_id = id;
-		dlist_push_right(dt->retrace_fifo_events, req);
-	}
+	// if(!map_find(dt->retrace_curr, &dst, NULL)){
+  //   logd(LOG_INFO, "%s: priorizing ipath\n", __func__);
+	// 	req = dlist_find_remove(dt->retrace_fifo, req,
+	// 			prober_request_cmp_dst, NULL);
+	// 	assert(req && status == DTRACK_PROBE_STATUS_CHANGE);
+	// 	req->routing_event_id = id;
+	// 	dlist_push_right(dt->retrace_fifo_events, req);
+	// }
 
 	logd(LOG_INFO, "%s: unlocking\n", __func__);
   pthread_cond_signal(&dt->cond_evprobe);
@@ -480,6 +486,7 @@ struct probe_info event_pop_ipath_info(struct event *event)
 
 int event_ipath_check_change(struct event *event, uint32_t dst, int ttl, uint32_t ip)
 {
+  if(ip == UINT32_MAX) return 0; // We consider stars as no change
   struct ipath *ipath = map_find(event->dst2ipath, &dst, NULL);
   assert(ipath != NULL);
   // if(!ipath) return 0;

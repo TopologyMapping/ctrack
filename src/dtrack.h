@@ -105,6 +105,6 @@ void dtrack_store_probe(const struct dtrack *dt,
 		uint32_t answer_ip, int status, const char *timestr,
 		uint64_t id);
 void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
-		uint32_t dst, uint8_t ttl, const char *timestr);
+		uint32_t dst, uint8_t ttl, const char *timestr, int from_ev);
 
 #endif

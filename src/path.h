@@ -33,6 +33,7 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, uint32_t diff_flag
  * there is a change and 0 otherwise. */
 int path_check_change(const struct path *p, uint8_t ttl, uint8_t flowid,
 		uint32_t ip);
+int path_reach_dst(const struct path *p);
 
 /* detect if path p has any ip from hop. returns the ip when a
  * overlap is found or UINT32_MAX if not. */							  

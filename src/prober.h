@@ -13,6 +13,9 @@ struct probereq {
 	uint8_t ttl;
 	uint64_t routing_event_id;
 	char *timestr;
+	char *timestr_scamper;
+	char *timestr_fastmda;
+	char *timestr_remaprt;
 	char *hopstr; /* remaproute specific */
 	void *data; /* user data (never touched) */
 };
@@ -20,13 +23,14 @@ struct probereq {
 enum remapper {
 	PROBER_REMAP_REMAPRT = 1,
 	PROBER_REMAP_SCAMPER = 2,
-	PROBER_REMAP_FAST_MDA = 4
+	PROBER_REMAP_FAST_MDA = 4,
+	PROBER_FIRST_REMAP = 8
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute
  * and must be freed by the callback function. */
 typedef void (*prober_trace_cb)(char *path_str, uint32_t dst, int ttl,
-		int nprobes, void *user_data);
+		int nprobes, void *user_data, char* remap_time);
 
 /* this function returns the result of a probe on a path to the caller.
  * [answer_ip] will be UINT32_MAX if there is no answer. */

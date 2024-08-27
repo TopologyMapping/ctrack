@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <assert.h>
+#include <sys/time.h>
 
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -54,6 +55,7 @@ static char * prober_read_file(const char *fn, int *nprobes);
 static struct tracedata * prober_tracedata_create(struct prober *prober,
 		int tool, const struct probereq *req);
 static void prober_tracedata_destroy(struct tracedata *data);
+static char * prober_ident_str(void);
 
 /*****************************************************************************
  * public implementations
@@ -121,14 +123,17 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 	struct tracedata *data;
 	pthread_t tracer;
 	if(PROBER_REMAP_REMAPRT & req->request) {
+		logd(LOG_INFO, "%s remaprt\n", __func__);
 		data = prober_tracedata_create(p, PROBER_REMAP_REMAPRT, req);
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
+		logd(LOG_INFO, "%s: %s\n", __func__, data->cmdline);
 		p->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
 	if(PROBER_REMAP_SCAMPER & req->request) {
+		logd(LOG_INFO, "%s scamper\n", __func__);
 		data = prober_tracedata_create(p, PROBER_REMAP_SCAMPER, req);
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
@@ -137,11 +142,11 @@ void prober_remap(struct prober *p, const struct probereq *req) /* {{{ */
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
 	if(PROBER_REMAP_FAST_MDA & req->request) {
+		logd(LOG_INFO, "%s fastmda\n", __func__);
 		data = prober_tracedata_create(p, PROBER_REMAP_FAST_MDA, req);
 		if(pthread_create(&tracer, NULL, prober_remap_thread, data)) {
 			logea(__FILE__, __LINE__, NULL);
 		}
-		logd(LOG_INFO, "%s: %s\n", __func__, data->cmdline);
 		p->refcnt++;
 		if(pthread_detach(tracer)) logea(__FILE__, __LINE__, NULL);
 	}
@@ -202,21 +207,48 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	struct tracedata *data = (struct tracedata *)vdata;
 	char *buf = NULL;
 	int nprobes = 0;
+	char addr[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN);
 
 	logd(LOG_INFO, "cmdline: %s\n", data->cmdline);
 
+	char *start_remap = prober_ident_str();
 	for(int i = 0; i < PROBER_MAX_REMAP_TRIES; i++) {
+
+		// struct timeval t1, t2;
+    	// double elapsedTime;
+		
+		// char *timestr1 = prober_ident_str();
+		// gettimeofday(&t1, NULL);
+		// int status = system(data->cmdline);
+		// gettimeofday(&t2, NULL);
+		// char *timestr2 = prober_ident_str();
+		// logd(LOG_INFO, "%s: %d %d %d %s %s %s\n", __func__, status, 
+		// 		i, data->tool, addr, timestr1, timestr2);
+		// free(timestr1);
+		// free(timestr2);
+
+		// elapsedTime = (t2.tv_sec - t1.tv_sec);
+		// if(elapsedTime > 300 && data->tool == PROBER_REMAP_REMAPRT) {
+		// 	printf("Remaprt delay problem: %s\n", addr);
+		// 	exit(0);
+		// }
+
 		int status = system(data->cmdline);
 		if((status == -1) || (!WIFEXITED(status)) ||
 		 		(WEXITSTATUS(status) != EXIT_SUCCESS)) {
-		 	unlink(data->outfile);	
+			logd(LOG_INFO, "FAILED CMD %d: %s\n", i, data->cmdline);
+		 	unlink(data->outfile);
+			// if(strstr(data->cmdline, "remaproute"))
+			// 	exit(0);
 		 	continue;
 		}
-		
 		// Process the SCAMPER
-		if(data->tool == PROBER_REMAP_SCAMPER) process_scamper_output(data->outfile);
+		if(data->tool == PROBER_REMAP_SCAMPER) 
+			process_scamper_output(data->outfile);
 		// Process the MDA
-		if(data->tool == PROBER_REMAP_FAST_MDA) process_fastmda_output(data->outfile);
+		if(data->tool == PROBER_REMAP_FAST_MDA) 
+			process_fastmda_output(data->outfile);
 
 		buf = prober_read_file(data->outfile, &nprobes);
 		if(buf) break;
@@ -224,9 +256,7 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 
 	if(!buf) {
 		loge(LOG_FATAL, __FILE__, __LINE__);
-		logd(LOG_DEBUG, "%s: no output\n", __func__);
-		char addr[INET_ADDRSTRLEN] = "0.0.0.0";
-		inet_ntop(AF_INET, &(data->dst), addr, INET_ADDRSTRLEN);
+		logd(LOG_DEBUG, "%s: no output: %s\n", __func__, data->cmdline);
 		buf = malloc(256);
 		if(!buf) logea(__FILE__, __LINE__, NULL);
 		char *star = "255.255.255.255:0:0.00,0.00,0.00,0.00:";
@@ -234,8 +264,9 @@ static void * prober_remap_thread(void *vdata) /* {{{ */
 	}
 
 	data->prober->trace_cb(buf, data->dst, data->tool, nprobes,\
-		data->prober->cb_data);
+		data->prober->cb_data, start_remap);
 
+	free(start_remap);
 	data->prober->refcnt--;
 	prober_tracedata_destroy(data);
 	pthread_exit((void *)0);
@@ -254,6 +285,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
 	if(!buf) logea(__FILE__, __LINE__, NULL);
 	buf[size] = '\0';
 	if(size != read(fd, buf, size)) goto out_freebuf;
+	logd(LOG_DEBUG, "HERE %s:%s\n", __func__, buf);
 
 	char *token = strchr(buf, ' ');
 	if(!token) goto out_freebuf;
@@ -268,6 +300,7 @@ static char * prober_read_file(const char *fn, int *nprobes)/*{{{*/
 	free(buf);
 
 	close(fd);
+	//if(strstr(fn, "mda"))
 	unlink(fn);
 	return pathstr;
 
@@ -294,12 +327,19 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	struct probereq *req = malloc(sizeof(*req));
 	if(!req) logea(__FILE__, __LINE__, NULL);
 	req->request = request;
-	req->pending = request;
+	req->pending = request | PROBER_FIRST_REMAP;
+	if(!hopstr) {
+		req->request &= ~PROBER_REMAP_REMAPRT;
+		req->pending &= ~PROBER_REMAP_REMAPRT;
+	}
 	req->dst = dst;
 	assert(ttl < 64);
 	req->ttl = ttl;
 	req->timestr = strdup(timestr);
 	if(!req->timestr) logea(__FILE__, __LINE__, NULL);
+	req->timestr_fastmda = NULL;
+	req->timestr_remaprt = NULL;
+	req->timestr_scamper = NULL;
 	req->hopstr = NULL;
 	req->routing_event_id = 0;
 	if(hopstr) {
@@ -307,6 +347,9 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 		req->hopstr = strdup(hopstr);
 		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
 	}
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
+	logd(LOG_DEBUG, "%s: creating req_x %s %d %d\n", __func__, dst_str, req->request, req->pending);
 	req->data = NULL;
 	return req;
 }/*}}}*/
@@ -355,22 +398,26 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 
 	switch(tool) {
 		case PROBER_REMAP_REMAPRT: {
+			logd(LOG_INFO, "%s remaprt\n", __func__);
 			snprintf(data->outfile, CMDLINE_LEN, filefmt, "remaprt",
 					req->timestr, addr);
 
 			assert(req->hopstr != NULL);
-			char *fmt = "%s -i %s -p '%s' -d %s -t %d -x %d "
-					"-l remaprt.log.txt > %s";
+			char *fmt = "sudo %s -i %s -o '%s' -d %s -t %d -x %d "
+			 		"-l remaprt.log.txt.%s > %s";
+			// char *fmt = "sudo %s -i %s -o '%s' -d %s -t %d -x %d > %s";
 			data->cmdline = malloc(CMDLINE_LEN);
 			if(!data->cmdline) logea(__FILE__, __LINE__, NULL);
 			chars = snprintf(data->cmdline, CMDLINE_LEN, fmt,
 					prober->remaprt_path, prober->iface,
 					req->hopstr, addr, req->ttl,
-					prober->remaprt_icmpid, data->outfile);
+					prober->remaprt_icmpid, addr, data->outfile);
 			if(chars >= CMDLINE_LEN) logea(__FILE__, __LINE__, NULL);
+			logd(LOG_INFO, "%s:%s\n",  __func__, data->cmdline);
 			break;
 		}
 		case PROBER_REMAP_SCAMPER: {
+			logd(LOG_INFO, "sudo %s scamper\n", __func__);
 			snprintf(data->outfile, CMDLINE_LEN, filefmt, "scamper",
 					req->timestr, addr);
 
@@ -395,6 +442,7 @@ static struct tracedata * prober_tracedata_create( /*{{{*/
 			break;
 		}
 		case PROBER_REMAP_FAST_MDA: {
+			logd(LOG_INFO, "%s fastmda\n", __func__);
 			snprintf(data->outfile, CMDLINE_LEN, filefmt, "fast-mda-traceroute",
 					req->timestr, addr);
 			char *fmt = "sudo %s --probing-rate %d --min-ttl %d --format scamper-json %s > %s.json 2> /dev/null";
@@ -423,4 +471,15 @@ static void prober_tracedata_destroy(struct tracedata *data)/*{{{*/
 	free(data->cmdline);
 	free(data->outfile);
 	free(data);
+}/*}}}*/
+
+static char * prober_ident_str(void)/*{{{*/
+{
+	struct tm gmtm;
+	time_t timett = time(NULL);
+	gmtime_r(&timett, &gmtm);
+	char *ident = malloc(256);
+	if(!ident) logea(__FILE__, __LINE__, NULL);
+	strftime(ident, 256, "%Y%m%d%H%M%S", &gmtm);
+	return ident;
 }/*}}}*/

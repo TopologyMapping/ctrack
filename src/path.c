@@ -278,8 +278,10 @@ struct path_lczs* path_diff(struct path *p1, struct path *p2, /* {{{ */
 	pl->num_lczs = 0;
 
 	int i1, i2;
-	/* we allow p1->src to be zero in case scamper crashed: */
-	assert(p1->src == 0 || p2->src == 0 || p1->src == p2->src);
+	/* we allow p1->src to be zero in case scamper crashes: */
+	if(p1->src == 0 || p2->src == 0 || p1->src == UINT32_MAX || p2->src == UINT32_MAX)
+		path_fix_src(p2, p1);
+	assert(p1->src == p2->src);
 	assert(p1->dst == p2->dst);
 
 	for(i1 = 0, i2 = 0; i1 < p1->length && i2 < p2->length; i1++, i2++) {
@@ -649,6 +651,10 @@ static void path_remove_end_stars(struct path *p) /* {{{ */
 		p->length--;
 	}
 } /* }}} */
+
+int path_reach_dst(const struct path *p){
+	return !(p->flags & PATH_FLAG_NO_REACHABILITY);
+}
 
 void path_lczs_destroy(struct path_lczs *pl){ /* {{{ */
 	for(int i=0; i < pl->num_lczs; i++){

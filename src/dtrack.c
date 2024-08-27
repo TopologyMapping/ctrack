@@ -21,7 +21,7 @@
 #include "curlpost.h"
 #include "cyc.h"
 
-#define MIN_SEC_BETWEEN_REMAPS 300
+#define MIN_SEC_BETWEEN_REMAPS 20
 #define DEFAULT_FLOWID 1
 
 /*****************************************************************************
@@ -54,7 +54,7 @@ static void dtrack_dst2path_free(void *dst, void *path, void *dummy);
 static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack, char *triggertime, uint64_t id);
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,
-		int nprobes, void *vt);
+		int nprobes, void *vt, char* start_remap);
 static void dtrack_probe_remap_cb(uint32_t dst, uint8_t ttl, uint8_t flowid,
 		uint32_t answer_ip, void *vtrack, char *triggertime);
 
@@ -63,7 +63,7 @@ static void dtrack_store_remap_probe(const struct dtrack *dt,
 		uint32_t hop_resp, int status, const char *timestr);
 
 static void dtrack_store_path(const struct dtrack *dt, const struct path *np,
-		const char *timestr, const char *type, int nprobes);
+		const char *time_enq, const char *time_remap, const char *type, int nprobes);
 
 static void dtrack_budget_remap_start(struct dtrack *dt, struct probereq *req);
 static void dtrack_budget_remap_end(struct dtrack *dt, struct probereq *req,
@@ -106,7 +106,9 @@ void dtrack_log_line(const char *func, int line, char* text);
 static void dtrack_print_lcz(struct path *oldpath, struct path *newpath, 
 		struct path_lczs *pl, uint32_t dst, int lcz_id, uint64_t id,
 		struct dtrack *dt);
-
+void dtrack_print_comparison(struct path *oldpath, struct path *newpath, 
+		struct path_lczs *pl, uint32_t dst, int lcz_id,
+		struct dtrack *dt);
 
 /*****************************************************************************
  * public implementations
@@ -246,7 +248,8 @@ struct dtrack * dtrack_create(struct opts *opts) /* {{{ */
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
 			char *tstr = dtrack_ident_str();
-			dtrack_retrace_enqueue(dt, dt->tools, dt->dstlist[i], 0, tstr);
+			dtrack_retrace_enqueue(dt, PROBER_REMAP_FAST_MDA, // FASTMDA TEMP
+				dt->dstlist[i], 0, tstr, 0);
 			free(tstr);
 		}
 		pthread_mutex_lock(&dt->mutex);
@@ -593,7 +596,8 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 	if(path_check_change(p, ttl, flowid, answer_ip)){
 		status = DTRACK_PROBE_STATUS_CHANGE;
 		if(time_since_last_remap >= MIN_SEC_BETWEEN_REMAPS){
-			dtrack_retrace_enqueue(dt, dt->tools, dst, ttl + dt->initial_ttl, timestr);
+			dtrack_retrace_enqueue(dt, dt->tools, dst, 
+				ttl + dt->initial_ttl, timestr, 0);
 		}
 	}
 	dtrack_store_probe(dt, p, ttl + dt->initial_ttl, flowid, answer_ip,
@@ -613,7 +617,7 @@ static void dtrack_probe_cb(uint32_t dst, uint8_t ttl, uint8_t flowid, /*{{{*/
 } /* }}} */
 
 static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
-		int nprobes, void *vt)
+		int nprobes, void *vt, char *start_remap)
 {
 	struct dtrack *dt = (struct dtrack *)vt;
 
@@ -629,12 +633,16 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	struct probereq *req = map_find(dt->retrace_curr, &dst, NULL);
 	assert(req && (tool & req->request) && (tool & req->pending));
 
+	assert(start_remap != NULL);
 	if(tool == PROBER_REMAP_REMAPRT) {
-		dtrack_store_path(dt, newpath, req->timestr, "remaprt", nprobes);
+		dtrack_store_path(dt, newpath, req->timestr, start_remap,
+			"remaprt", nprobes);
 	} else if(tool == PROBER_REMAP_SCAMPER) {
-		dtrack_store_path(dt, newpath, req->timestr, "scamper", nprobes);
+		dtrack_store_path(dt, newpath, req->timestr, start_remap, 
+			"scamper", nprobes);
 	} else if(tool == PROBER_REMAP_FAST_MDA) {
-		dtrack_store_path(dt, newpath, req->timestr, "fastmda", nprobes);
+		dtrack_store_path(dt, newpath, req->timestr, start_remap, 
+			"fastmda", nprobes);
 	}
 	req->pending &= ~tool;
 
@@ -642,6 +650,8 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 			(tool != PROBER_REMAP_SCAMPER)) goto out;
 	if((req->request == PROBER_REMAP_FAST_MDA) &&
 			(tool != PROBER_REMAP_FAST_MDA)) goto out;
+	if((req->request == PROBER_REMAP_REMAPRT) &&
+			(tool != PROBER_REMAP_REMAPRT)) goto out;
 
 	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
 	inet_ntop(AF_INET, &(req->dst), dst_str, INET_ADDRSTRLEN);
@@ -651,15 +661,47 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	assert(oldpath || tool != 0); /* first run */
 
 	if(oldpath) dtrack_iface_delete_ev(dt, oldpath);
+	int first_remap = req->pending & PROBER_FIRST_REMAP;
+	req->pending &= ~PROBER_FIRST_REMAP;
+	
 	// Detect routing event only if the remapping is not from a routing event
 	// if((dt->routing_event_module) && (oldpath) && !req->routing_event_id){
-	if((dt->routing_event_module) && (oldpath)){
+	if((dt->routing_event_module) && (oldpath) && first_remap && 0){
 		struct path *oldpath_copy = path_create_copy(oldpath);
 		struct path *newpath_copy = path_create_copy(newpath);
 		dtrack_detect_routing_event(oldpath_copy, newpath_copy, dst, dt, req);
 		path_destroy(oldpath_copy);
 		path_destroy(newpath_copy);
 	}
+
+	// Temp code to compare Remaprt and FastMDA
+	// if(!req->pending && oldpath && path_reach_dst(oldpath))
+	// {
+	// 	struct path *oldpath_copy = path_create_copy(oldpath);
+	// 	struct path *newpath_copy = path_create_copy(newpath);
+
+	// 	uint32_t flags = PATH_DIFF_FLAG_FIX_STARS |
+	// 	PATH_DIFF_FLAG_FILL_MISSING | PATH_DIFF_FLAG_IGNORE_BALANCERS;
+
+	// 	struct path_lczs *pl = path_diff(oldpath_copy, newpath_copy, flags);
+
+	// 	int num_lczs = path_lczs_num(pl);
+
+	// 	for(int i=0; i < num_lczs; i++){
+	// 		dtrack_print_comparison(oldpath_copy, newpath_copy, pl, dst, i, dt);
+	// 	}
+
+	// 	if(num_lczs == 0){
+	// 		if(!cyc_printf(dt->difffd, "Result: Same\n")) {
+	// 			loge(LOG_DEBUG, __FILE__, __LINE__);
+	// 		}
+	// 	}
+
+	// 	path_destroy(oldpath_copy);
+	// 	path_destroy(newpath_copy);
+	// 	path_lczs_destroy(pl);
+	// }
+	// ----------------
 
 	if(oldpath) {
 		dtrack_iface_delete(dt, oldpath);
@@ -681,15 +723,74 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 
 	out:
 	if(!req->pending) {
+		logd(LOG_DEBUG, "%s: destroying req_x %s %d %d\n", __func__, dst_str, req->request, req->pending);
 		map_assert_delete(dt->retrace_curr, &dst);
 		map_assert_delete(dt->retrace_all, &dst);
 		prober_request_destroy(req);
+	} else {
+		logd(LOG_DEBUG, "%s: keeping req_x %s %d %d\n", __func__, dst_str, req->request, req->pending);
+		dtrack_budget_remap_start(dt, req);		
 	}
 	dtrack_update_remap_events(dt, dst);
 	dtrack_log_line(__func__, __LINE__, "unlocking");
 	pthread_mutex_unlock(&dt->mutex);
 	return;
 } /* }}} */
+
+void dtrack_print_comparison(struct path *oldpath, struct path *newpath, 
+		struct path_lczs *pl, uint32_t dst, int lcz_id,
+		struct dtrack *dt){
+
+	int *lcz_hops_old = path_lczs_hops_old(pl, lcz_id);
+	int *lcz_hops_new = path_lczs_hops_new(pl, lcz_id);
+	int lcz_len_old = path_lczs_len_old(pl, lcz_id);
+	int lcz_len_new = path_lczs_len_new(pl, lcz_id);
+	
+	char outstr_old[MAX_CHAR_LOG_LINE];
+	char outstr_new[MAX_CHAR_LOG_LINE];
+	char tempstr[MAX_CHAR_LOG_LINE];
+	char *hopstr;
+
+	for(int i = 0; i < lcz_len_old; i++){
+		int lcz_ttl = lcz_hops_old[i];
+		struct pathhop *hop = path_get_pathhop(oldpath, lcz_ttl);
+		if(hop) hopstr = pathhop_tostr_short(hop);
+		else hopstr = strdup("255.255.255.255");
+		if(i==0)
+			sprintf(outstr_old, "%s", hopstr);
+		else {
+			sprintf(tempstr, "%s|%s", outstr_old, hopstr);
+			sprintf(outstr_old, "%s", tempstr);
+		}
+		free(hopstr);
+	}
+
+	for(int i = 0; i < lcz_len_new; i++){
+		int lcz_ttl = lcz_hops_new[i];
+		struct pathhop *hop = path_get_pathhop(newpath, lcz_ttl);
+		if(hop) hopstr = pathhop_tostr_short(hop);
+		else hopstr = strdup("255.255.255.255");
+		if(i==0)
+			sprintf(outstr_new, "%s", hopstr);
+		else {
+			sprintf(tempstr, "%s|%s", outstr_new, hopstr);
+			sprintf(outstr_new, "%s", tempstr);
+		}
+		free(hopstr);
+	}
+
+	char outstr[MAX_CHAR_LOG_LINE];
+
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &dst, dst_str, INET_ADDRSTRLEN);
+	sprintf(outstr, "%s %s %s", dst_str, outstr_old, outstr_new);
+
+	if(dt->difffd) {
+		if(!cyc_printf(dt->difffd, "Result: %s\n", outstr)) {
+			loge(LOG_DEBUG, __FILE__, __LINE__);
+		}
+	}
+}
 
 
 void dtrack_print_lcz(struct path *oldpath, struct path *newpath, 
@@ -787,11 +888,12 @@ static void dtrack_detect_routing_event(struct path *oldpath, /* {{{ */
 		}
 
 		// Print data to debug
-		// if(ev){
-		// 	dtrack_print_lcz(oldpath, newpath, pl, dst, i, ev->id, dt);
-		// } else {
-		// 	dtrack_print_lcz(oldpath, newpath, pl, dst, i, req->routing_event_id, dt);
-		// }
+		if(ev){
+			dtrack_print_lcz(oldpath, newpath, pl, dst, i, ev->id, dt);
+		} else {
+			logd(LOG_INFO, "%s: diff no_ev %"PRIu64"\n", __func__, req->routing_event_id);
+			dtrack_print_lcz(oldpath, newpath, pl, dst, i, req->routing_event_id, dt);
+		}
 	}
 
 	dtrack_iface_delete_ev(dt, oldpath);
@@ -1057,7 +1159,7 @@ void dtrack_update_remap_events(struct dtrack *dt, uint32_t dst){
 }
 
 void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
-		uint32_t dst, uint8_t ttl, const char *timestr)
+		uint32_t dst, uint8_t ttl, const char *timestr, int ev_id)
 {
 
 	dtrack_log_line(__func__, __LINE__, "locking");
@@ -1072,14 +1174,21 @@ void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 
 	struct probereq *req;
 	char *hopstr = NULL;
-	if(PROBER_REMAP_REMAPRT & tools) 
+	if((PROBER_REMAP_REMAPRT & tools) && p) {
 		hopstr = path_tohopstr(p);
+		char *sp = path_tostr(p);
+		if(hopstr[0] == '\0') logd(LOG_DEBUG, "VAZIO\n");
+		logd(LOG_DEBUG, "%s:%s\n", __func__, sp);
+		free(sp);
+	}
 	req = prober_request_create(tools, dst, ttl, timestr, hopstr);
+	req->routing_event_id = ev_id;
 	if(hopstr) free(hopstr);
 
 	map_assert_insert(dt->retrace_all, &(req->dst), req);
 
-	dlist_push_right(dt->retrace_fifo, req);
+	if(ev_id) dlist_push_right(dt->retrace_fifo_events, req);
+	else dlist_push_right(dt->retrace_fifo, req);
 	dtrack_retrace_next(dt);
 
 	out:
@@ -1274,17 +1383,18 @@ static void dtrack_dst2path_free(void *dst, void *vpath, void *_dummy) /* {{{ */
 } /* }}} */
 
 static void dtrack_store_path(const struct dtrack *dt, /* {{{ */
-		const struct path *newpath, const char *timestr,
-		const char *tool, int nprobes)
+		const struct path *newpath, const char *timestr_enq,
+		const char *timestr_remap, const char *tool, int nprobes)
 {
 	char *pstr = path_tostr(newpath);
 	char *timestr_store = dtrack_ident_str();
 	logd(LOG_INFO, "new path: %s\n", pstr);
 	if(dt->newpath_post) curl_post(dt->newpath_post, pstr);
 	if(dt->pathfd) {
-			if(!cyc_printf(dt->pathfd, "%d %s %s %s %s\n",
-				nprobes, timestr, timestr_store, tool, pstr))
-				loge(LOG_DEBUG, __FILE__, __LINE__);
+			if(!cyc_printf(dt->pathfd, "%d %s %s %s %s %s\n",
+				nprobes, timestr_remap, timestr_enq, timestr_store, 
+				tool, pstr))
+			loge(LOG_DEBUG, __FILE__, __LINE__);
 	}
 	free(timestr_store);
 	free(pstr);
