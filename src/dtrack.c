@@ -1177,7 +1177,7 @@ void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	if((PROBER_REMAP_REMAPRT & tools) && p) {
 		hopstr = path_tohopstr(p);
 		char *sp = path_tostr(p);
-		if(hopstr[0] == '\0') logd(LOG_DEBUG, "VAZIO\n");
+		if(strlen(hopstr) == 0) logd(LOG_DEBUG, "VAZIO\n");
 		logd(LOG_DEBUG, "%s:%s\n", __func__, sp);
 		free(sp);
 	}

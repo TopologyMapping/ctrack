@@ -328,7 +328,7 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	if(!req) logea(__FILE__, __LINE__, NULL);
 	req->request = request;
 	req->pending = request | PROBER_FIRST_REMAP;
-	if(!hopstr) {
+	if(!hopstr || strlen(hopstr) == 0) {
 		req->request &= ~PROBER_REMAP_REMAPRT;
 		req->pending &= ~PROBER_REMAP_REMAPRT;
 	}
@@ -342,7 +342,7 @@ struct probereq * prober_request_create(int request, uint32_t dst, /*{{{*/
 	req->timestr_scamper = NULL;
 	req->hopstr = NULL;
 	req->routing_event_id = 0;
-	if(hopstr) {
+	if(hopstr && strlen(hopstr) != 0) {
 		assert(PROBER_REMAP_REMAPRT & request);
 		req->hopstr = strdup(hopstr);
 		if(!req->hopstr) logea(__FILE__, __LINE__, NULL);
