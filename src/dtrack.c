@@ -76,6 +76,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 	dt->budgetfix = 0;
 	dt->minperiod = opts->min_probe_period;
 	dt->maxperiod = opts->max_probe_period;
+	dt->max_scamper_instances = opts->max_scamper_instances;
 	clock_gettime(CLOCK_REALTIME, &dt->tstamp);
 	dt->tools = opts->remap_tools;
 	dt->flags = 0;
@@ -147,7 +148,7 @@ struct dtrack * dtrack_create(const struct opts *opts) /* {{{ */
 		struct timespec ten_seconds = {10, 0};
 		for(i = 0; i < dt->dstcnt; i++) {
 			char *tstr = dtrack_ident_str();
-			dtrack_retrace_enqueue(dt, PROBER_REMAP_PARISTR,
+			dtrack_retrace_enqueue(dt, PROBER_REMAP_SCAMPER,
 					dt->dstlist[i], 0, tstr);
 			free(tstr);
 		}
@@ -403,24 +404,25 @@ static void dtrack_trace_cb(char *buf, uint32_t dst, int tool,/*{{{*/
 	pthread_mutex_lock(&dt->mutex);
 
 	struct probereq *req = map_find(dt->retrace_curr, &dst, NULL);
+	printf("TOOL: %d\n", tool);
 	assert(req && (tool & req->request) && (tool & req->pending));
 	if(tool == PROBER_REMAP_REMAPRT) {
 		struct path *oldpath = map_find(dt->dst2path, &dst, NULL);
 		path_fix_src(newpath, oldpath);
 		dtrack_store_path(dt, newpath, req->timestr, "remaprt");
 	} else {
-		dtrack_store_path(dt, newpath, req->timestr, "paristr");
+		dtrack_store_path(dt, newpath, req->timestr, "scamper");
 	}
 	req->pending &= ~tool;
 
-	if((req->request & PROBER_REMAP_PARISTR) &&
-			(tool != PROBER_REMAP_PARISTR)) goto out;
+	if((req->request & PROBER_REMAP_SCAMPER) &&
+			(tool != PROBER_REMAP_SCAMPER)) goto out;
 	/* ignoring remaprt; wait for paristr */
 	/* XXX we do not account the remapping cost of remaprt if
 	 * paristr is being run as well. */
 
 	struct path *oldpath = map_delete(dt->dst2path, &dst);
-	assert(oldpath || tool == PROBER_REMAP_PARISTR); /* first run */
+	assert(oldpath || tool == PROBER_REMAP_SCAMPER); /* first run */
 	if(oldpath) {
 		dtrack_iface_delete(dt, oldpath);
 		path_destroy(oldpath);
@@ -457,11 +459,11 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 	if(map_find(dt->retrace_all, &dst, NULL)) goto out;
 
 	struct path *p = map_find(dt->dst2path, &(dst), NULL);
-	assert(p || tools == PROBER_REMAP_PARISTR);
+	assert(p || tools == PROBER_REMAP_SCAMPER);
 
 	struct probereq *req;
-	if(tools == PROBER_REMAP_PARISTR || path_length(p) <= 4) {
-		req = prober_request_create(PROBER_REMAP_PARISTR,
+	if(tools == PROBER_REMAP_SCAMPER || path_length(p) <= 4) {
+		req = prober_request_create(PROBER_REMAP_SCAMPER,
 				dst, ttl+1 /*ignored*/, timestr, NULL);
 	} else {
 		assert(PROBER_REMAP_REMAPRT & tools);
@@ -481,7 +483,7 @@ static void dtrack_retrace_enqueue(struct dtrack *dt, int tools, /*{{{*/
 static void dtrack_retrace_next(struct dtrack *dt) /* {{{ */
 {
 	/* dt->mutex must be locked */
-	if(map_count(dt->retrace_curr) >= DTRACK_PARISTR_INSTANCES) return;
+	if(map_count(dt->retrace_curr) >= dt->max_scamper_instances) return;
 	if(dlist_empty(dt->retrace_fifo)) return;
 	struct probereq *req = dlist_pop_left(dt->retrace_fifo);
 	dtrack_budget_remap_start(dt, req);

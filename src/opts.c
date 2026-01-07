@@ -43,7 +43,7 @@ printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
 printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
-printf("\t-p PATH\t\tpath to paris-traceroute executable.\n");
+printf("\t-p PATH\t\tpath to scamper executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
 printf("\t-x ID\t\tICMP ID used in detection probes.\n");
@@ -56,12 +56,15 @@ printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
+printf("\t-Z TTL\t\tDTrack sends probes from TTL [default=1]\n");
+printf("\t-K Port\t\tPort to send commands to scamper (0 [def]: uses -p to trigger measurements).\n");
+printf("\t-n INT\t\tMax scamper instances in parallel [default=1000].\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
 	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:G";
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:GZ:K:n:";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
@@ -72,10 +75,10 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->budget_control = 0;
 	opts->min_probe_period = 0;
 	opts->max_probe_period = 0;
-	opts->remap_tools = PROBER_REMAP_REMAPRT;
+	opts->remap_tools = PROBER_REMAP_SCAMPER;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
-	opts->paristr_path = NULL;
+	opts->scamper_path = NULL;
 	opts->remaprt_path = NULL;
 	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
 	opts->lockfile_fd = -1;
@@ -85,9 +88,12 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
+	opts->max_scamper_instances = 1000;
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
 	opts->homogeneous_rates = 0;
 	opts->skip_tracking = 0;
+	opts->initial_ttl = 1;
+	opts->scamper_port = 0;
 
 	while((opt = getopt(argc, argv, optstring)) != -1) {
 		struct stat statbuf;
@@ -120,11 +126,11 @@ struct opts * opts_parse(int argc, char **argv)
 				opts->remap_tools = PROBER_REMAP_REMAPRT;
 				break;
 			case 1:
-				opts->remap_tools = PROBER_REMAP_PARISTR;
+				opts->remap_tools = PROBER_REMAP_SCAMPER;
 				break;
 			case 2:
 				opts->remap_tools = PROBER_REMAP_REMAPRT |
-						PROBER_REMAP_PARISTR;
+						PROBER_REMAP_SCAMPER;
 				break;
 			default:
 				goto out_eval;
@@ -139,8 +145,8 @@ struct opts * opts_parse(int argc, char **argv)
 			break;
 		case 'p':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
-			opts->paristr_path = strdup(optarg);
-			if(!opts->paristr_path) logea(__FILE__, __LINE__,NULL);
+			opts->scamper_path = strdup(optarg);
+			if(!opts->scamper_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'r':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
@@ -148,7 +154,6 @@ struct opts * opts_parse(int argc, char **argv)
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'f':
-			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			assert(opts->lockfile_path);
 			free(opts->lockfile_path);
 			opts->lockfile_path = strdup(optarg);
@@ -195,6 +200,16 @@ struct opts * opts_parse(int argc, char **argv)
 		case 't':
 			opts->skip_tracking = 1;
 			break;
+		case 'Z':
+			opts->initial_ttl = atoi(optarg);
+			break;
+		case 'K':
+			opts->scamper_port = atoi(optarg);
+			break;
+		case 'n':
+			opts->max_scamper_instances = atoi(optarg);
+			if(opts->max_scamper_instances <= 0) goto out_eval;
+			break;
 		default:
 			goto out_eval;
 			break;
@@ -207,7 +222,7 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period == 0 ||
 			opts->nn4_fn == NULL ||
 			opts->nn4_prediction_horizon == 0 ||
-			opts->paristr_path == NULL) goto out_destroy;
+			opts->scamper_path == NULL) goto out_destroy;
 
 	return opts;
 
@@ -224,7 +239,7 @@ void opts_destroy(struct opts *opts)
 {
 	if(opts->output_dir) free(opts->output_dir);
 	if(opts->newpath_post) free(opts->newpath_post);
-	if(opts->paristr_path) free(opts->paristr_path);
+	if(opts->scamper_path) free(opts->scamper_path);
 	if(opts->remaprt_path) free(opts->remaprt_path);
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);

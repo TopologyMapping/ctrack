@@ -14,7 +14,7 @@
 #define DTRACK_FLAG_DONE 2
 #define DTRACK_FLAG_HOMOGENEOUS_RATES 4
 
-#define DTRACK_PARISTR_INSTANCES 5
+#define DTRACK_SCAMPER_INSTANCES 1000
 
 struct dtrack {
 	/* configuration: */
@@ -28,6 +28,7 @@ struct dtrack {
 	int maxperiod;
 	int tools;
 	int initial_rates_updated;
+	int max_scamper_instances;
 	uint32_t flags;
 
 	/* state: */
