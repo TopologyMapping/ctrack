@@ -31,7 +31,7 @@ struct opts {
 	/* do not track, just measure paths once then exit (-t) */
 	int skip_tracking;
 	/* path to paris-traceroute executable (-p) */
-	char *paristr_path;
+	char *scamper_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
 	/* path to the lock file (-f) */
@@ -60,6 +60,12 @@ struct opts {
 	int num_path_aliases;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
+	/* Configure DTrack to probe from a particular ttl (-Z) */
+	int initial_ttl;
+	/* Port used to send commands to scamper daemon (-K) */
+	int scamper_port;
+	/* Max scamper in parallel (-n) */
+	int max_scamper_instances;
 };
 
 /* prints command line parameter information. */

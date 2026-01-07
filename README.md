@@ -3,6 +3,9 @@ ctrack
 
 C implementation of DTRACK
 
+CTrack uses Scamper for remapping. To install Scamper follow the instructions on https://www.caida.org/catalog/software/scamper/.
+Also, install the parser to convert Scamper JSON format to DTrack on ```parser_scamper``` folder.
+
 TODO
 ----
 

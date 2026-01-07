@@ -4,8 +4,6 @@
 #include <inttypes.h>
 #include "opts.h"
 
-#define PROBER_PARIS_RETRACE_TTL (-1)
-
 struct prober;
 
 struct probereq {
@@ -20,7 +18,7 @@ struct probereq {
 
 enum remapper {
 	PROBER_REMAP_REMAPRT = 1,
-	PROBER_REMAP_PARISTR = 2
+	PROBER_REMAP_SCAMPER = 2
 };
 
 /* the [path_str] parameter contains the textual output from paris-traceroute

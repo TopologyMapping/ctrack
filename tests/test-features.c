@@ -49,7 +49,7 @@ void test1(void) /* {{{ */
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = FEATCALC_HISTORY;
-	opts->paristr_path = NULL;
+	opts->scamper_path = NULL;
 	opts->remaprt_path = NULL;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
@@ -145,7 +145,7 @@ void test2(void) /* {{{ */
 	opts->max_probe_period = 5.0;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = FEATCALC_HISTORY;
-	opts->paristr_path = NULL;
+	opts->scamper_path = NULL;
 	opts->remaprt_path = NULL;
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
