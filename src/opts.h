@@ -22,7 +22,7 @@ struct opts {
 	int min_probe_period;
 	/* maximum path inter-probing period, in seconds (-M) */
 	int max_probe_period;
-	/* remapping tools to use (-T) */
+	/* remapping tools -- composed by -p, -r and -y */
 	int remap_tools;
 	/* file containing path stability history for NN4 (-s) */
 	char *nn4_fn;
@@ -34,6 +34,8 @@ struct opts {
 	char *scamper_path;
 	/* path to remaproute executable (-r) */
 	char *remaprt_path;
+	/* path to fast_mda executable (-y) */
+	char *fastmda_path;
 	/* path to the lock file (-f) */
 	char *lockfile_path;
 	/* lock file (-f, like above) */
@@ -58,14 +60,37 @@ struct opts {
 	 * this gets pretty hefty as the number of destination
 	 * increases. */
 	int num_path_aliases;
+	/* Define the strategy to probe paths (-U)
+	- 0 (per-link): decides where to send a probe based on hop sharing across all destinations. 
+	                In other words, if a hop to a destination is probed and the hop is shared 
+					over multiple destinations, dtrack updates the hop as probed for all 
+					destinations. Usually probe hops near to the end of a path.
+	- 1 (per-hop):  decides where to send a probe based only on information about a specific path. 
+				    In other words, probing a hop on a path does not update the same hop on other
+					paths as probed. Usually probe hops equally.
+	*/
+	int probing_algorithm;
 	/* alocate same probing rates to all paths (-G) */
 	int homogeneous_rates;
-	/* Configure DTrack to probe from a particular ttl (-Z) */
+
+	/* Forces DTrack remap all destinations that contains a hop
+	 * recently changed. (-F) */
+	int routing_event_module;
+   
+	/* Print old and new paths diff*/
+	int output_diff;
+	
+	/* Sends probe starting from a particular ttl (-Z) */
 	int initial_ttl;
+
 	/* Port used to send commands to scamper daemon (-K) */
 	int scamper_port;
-	/* Max scamper in parallel (-n) */
-	int max_scamper_instances;
+
+	/* DTrack enqueues intersecting paths in the begining of the queue (TODO: parameter) */
+	int priorize_intersecting_paths;
+
+	/* ip2asn port to query IP address */
+	int ip2asn_port;
 };
 
 /* prints command line parameter information. */

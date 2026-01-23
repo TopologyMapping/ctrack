@@ -4,9 +4,11 @@
 #include <assert.h>
 #include <string.h>
 #include <arpa/inet.h>
+#include <pthread.h>
 
 #include <nlopt.h>
 
+#include "dtrack.h"
 #include "timespec.h"
 #include "featcalc.h"
 #include "nn4.h"
@@ -14,6 +16,9 @@
 #include "log.h"
 #include "map.h"
 #include "cyc.h"
+
+#define DO_NOT_UPDATE_RATES 0
+#define UPDATE_RATES 1
 
 /*****************************************************************************
  * static declarations
@@ -27,11 +32,17 @@ struct alloc {
 	time_t last_dump;
 	unsigned dump_period;
 
+	/* Threading */
+	pthread_t alloc_thread;
+	pthread_mutex_t alloc_mutex;
+	pthread_cond_t alloc_cond;
+	uint8_t update_rates;
+
 	/* temporary storage during optimization: */
 	double *pred;
 };
 
-static double * alloc_optimize(struct alloc *a, struct pavl_map *dst2path);
+static double * alloc_optimize(struct alloc *a, int num_dsts);
 static void alloc_min_max_rates(struct alloc *a, const struct opts *opts);
 
 static double opt_expected_missed_changes(unsigned n, const double *x,
@@ -42,11 +53,21 @@ static double opt_probing_budget_constraint(unsigned n, const double *x,
 static void alloc_dump_rates(struct alloc *alloc, struct timespec tstamp,
 		int ndsts, const uint32_t *dsts, const double *rates);
 
+static void * alloc_thread(void * vtrack);
+
+/* this function allocates arrays *dsts and *rates for the caller, which
+ * should be freed by the caller. */
+void alloc_update_rates(struct alloc *a, struct timespec tstamp,
+		struct pavl_map *dst2path, uint32_t **dsts, double **rates,
+		struct dtrack *dt);
+
+void alloc_submit_update_request(struct alloc *a);
+
 /*****************************************************************************
  * public implementations
  ****************************************************************************/
 struct alloc * alloc_create(const struct opts *opts, /* {{{ */
-		struct timespec tstamp)
+		struct timespec tstamp, struct dtrack *dt)
 {
 	struct alloc *alloc = malloc(sizeof(struct alloc));
 	if(!alloc) logea(__FILE__, __LINE__, NULL);
@@ -71,6 +92,12 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 		free(pfx);
 	}
 
+	// Threading
+	alloc->update_rates = DO_NOT_UPDATE_RATES;
+	pthread_mutex_init(&alloc->alloc_mutex, NULL);
+	pthread_cond_init(&alloc->alloc_cond, NULL);
+	if(pthread_create(&alloc->alloc_thread, NULL, alloc_thread, dt)) goto out;
+
 	return alloc;
 
 	out_featcalc:
@@ -84,6 +111,15 @@ struct alloc * alloc_create(const struct opts *opts, /* {{{ */
 
 void alloc_destroy(struct alloc *a) /* {{{ */
 {
+	void *r;
+	alloc_submit_update_request(a);
+	int i = pthread_join(a->alloc_thread, &r);
+	if(i || r != 0) loge(LOG_DEBUG, __FILE__, __LINE__);
+	if(pthread_mutex_destroy(&a->alloc_mutex)) {
+		loge(LOG_DEBUG, __FILE__, __LINE__);
+	}
+	pthread_cond_destroy(&a->alloc_cond);
+
 	if(a->dumpfd) cyc_destroy(a->dumpfd);
 	nn4_destroy(a->nn4);
 	featcalc_destroy(a->fc);
@@ -91,10 +127,59 @@ void alloc_destroy(struct alloc *a) /* {{{ */
 	free(a);
 } /* }}} */
 
-void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
-		struct pavl_map *dst2path,
-		uint32_t **dsts, double **rates)
+static void * alloc_thread(void * vtrack) /* {{{ */
 {
+	struct dtrack *dt = (struct dtrack*) vtrack;
+	struct alloc *alloc = dt->alloc;
+	
+	while(!(dt->flags & DTRACK_FLAG_STOP)){
+		logd(LOG_INFO, "%s: alloc locking\n",	__func__);
+		pthread_mutex_lock(&alloc->alloc_mutex);
+		alloc->update_rates = DO_NOT_UPDATE_RATES;
+		while(!alloc->update_rates){
+			pthread_cond_wait(&alloc->alloc_cond, &alloc->alloc_mutex);
+		}
+		logd(LOG_INFO, "%s: alloc signal\n",	__func__);
+		pthread_mutex_unlock(&alloc->alloc_mutex);
+
+		if(dt->flags & DTRACK_FLAG_STOP) pthread_exit(0);
+
+		uint32_t *dsts = NULL;
+		double *rates = NULL;
+		
+		pthread_mutex_lock(&dt->mutex);
+		alloc_update_rates(alloc, dt->tstamp, dt->dst2path,
+				&dsts, &rates, dt);
+		
+		seq_update(dt->seq, dsts, rates, dt->dstcnt);
+		dt->realloc_tstamp = dt->tstamp;
+		dt->initial_rates_updated = 1;
+		pthread_mutex_unlock(&dt->mutex);
+		
+		if(dt->flags & DTRACK_FLAG_STOP) pthread_exit(0);
+
+		logd(LOG_INFO, "%s: alloc updated\n",	__func__);
+		free(dsts);
+		free(rates);
+	}
+	pthread_exit(0);
+}
+
+void alloc_submit_update_request(struct alloc *a){
+	pthread_mutex_lock(&a->alloc_mutex);
+	a->update_rates = UPDATE_RATES;
+	pthread_cond_signal(&a->alloc_cond);
+	pthread_mutex_unlock(&a->alloc_mutex);
+}
+
+void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
+		struct pavl_map *dst2path, uint32_t **dsts, double **rates,
+		struct dtrack *dt)
+{
+
+	/* Alloc update needs dt->mutex to be locked because it uses path information
+		that can be updated by dtrack_trace_cb */
+
 	logd(LOG_DEBUG, "entering %s: reallocating probing rates\n", __func__);
 	*dsts = malloc(map_count(dst2path)*sizeof(uint32_t));
 	if(!*dsts) logea(__FILE__, __LINE__, NULL);
@@ -120,7 +205,12 @@ void alloc_update_rates(struct alloc *a, struct timespec tstamp, /* {{{ */
 				a->pred[i]);
 	}
 
-	*rates = alloc_optimize(a, dst2path);
+	/* We release the dtrack's mutex while nlopt is running. */
+	int num_dsts = map_count(dst2path);
+	pthread_mutex_unlock(&dt->mutex);
+	*rates = alloc_optimize(a, num_dsts);
+	pthread_mutex_lock(&dt->mutex);
+
 	if(!*rates) goto out;
 
 	free(a->pred);
@@ -158,9 +248,9 @@ void alloc_update_path(struct alloc *a, struct timespec tstamp, /* {{{ */
  * static implementations
  ****************************************************************************/
 static double * alloc_optimize(struct alloc *a, /* {{{ */
-		struct pavl_map *dst2path)
+		int num_dsts)
 {
-	double *rates = malloc(map_count(dst2path)*sizeof(double));
+	double *rates = malloc(num_dsts*sizeof(double));
 	if(!rates) logea(__FILE__, __LINE__, NULL);
 
 	struct timespec now;
@@ -168,23 +258,23 @@ static double * alloc_optimize(struct alloc *a, /* {{{ */
 	logd(LOG_INFO, "nlopt starting\n");
 	timespec_logl(LOG_INFO, now);
 
-	nlopt_opt nlo = nlopt_create(NLOPT_LD_MMA, map_count(dst2path));
+	nlopt_opt nlo = nlopt_create(NLOPT_LD_MMA, num_dsts);
 	if(!nlo) goto out;
 
 	if(nlopt_set_lower_bounds1(nlo, a->min_rate) < 0) goto out_nlo;
 	if(nlopt_set_upper_bounds1(nlo, a->max_rate) < 0) goto out_nlo;
-	if(nlopt_set_xtol_abs1(nlo, 1e-5) < 0) goto out_nlo;
+	if(nlopt_set_xtol_abs1(nlo, 1e-3/num_dsts) < 0) goto out_nlo;
 	if(nlopt_set_maxtime(nlo, 60) < 0) goto out_nlo;
 	if(nlopt_set_min_objective(nlo, opt_expected_missed_changes, a) < 0) {
 		goto out_nlo;
 	}
 	if(nlopt_add_inequality_constraint(nlo, opt_probing_budget_constraint,
-			a, 1e-5) < 0) {
+			a, 1e-9) < 0) {
 		goto out_nlo;
 	}
 
 	double F;
-	for(int i = 0; i < map_count(dst2path); i++) rates[i] = a->min_rate;
+	for(int i = 0; i < num_dsts; i++) rates[i] = a->min_rate;
 	int r = nlopt_optimize(nlo, rates, &F);
 
 	nlopt_destroy(nlo);
@@ -212,15 +302,10 @@ static void alloc_min_max_rates(struct alloc *alloc, /* {{{ */
 	alloc->min_rate = 1.0/opts->probing_budget/opts->max_probe_period;
 	alloc->max_rate = 1.0/opts->probing_budget/opts->min_probe_period;
 	if(alloc->min_rate > 1.0/opts->dstcnt) {
-		/* Minimum allocation exceeds full budget. */
-		alloc->min_rate = 1.0/opts->dstcnt - 1e-5;
+		alloc->min_rate = 1.0/opts->dstcnt;
 	}
-	if(alloc->max_rate > 1.0) {
-		/* A path cannot receive more than the maximum budget. */
-		alloc->max_rate = 1.0 - 1e-5;
-	} else if(alloc->max_rate < 1.0/opts->dstcnt) {
-		/* Increase max rate to allow allocation of full budget. */
-		alloc->max_rate = 1.0/opts->dstcnt + 1e-5;
+	if(alloc->max_rate < 1.0/opts->dstcnt) {
+		alloc->max_rate = 1.0/opts->dstcnt;
 	}
 	logd(LOG_INFO, "%s: %.9lf < probing rate < %.9lf\n", __func__,
 			alloc->min_rate, alloc->max_rate);

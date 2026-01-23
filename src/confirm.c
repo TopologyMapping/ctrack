@@ -17,6 +17,7 @@
 #include "sender.h"
 #include "timespec.h"
 #include "confirm.h"
+#include "prober.h"
 
 #define EVENT_QUERY 1
 #define EVENT_SENDPACKET 2
@@ -63,6 +64,7 @@ struct confirm {
 	struct sender *sender;
 	struct pavl_table *events;
 	struct pavl_table *queries;
+	int tools;
 };
 
 struct event {
@@ -102,16 +104,21 @@ static int query_cmp(const void *a, const void *b, void *dummy);
 static uint16_t confirm_data_pack(uint8_t ttl, uint8_t flowid);
 static void confirm_data_unpack(uint16_t data, uint8_t *ttl, uint8_t *flowid);
 
+static uint16_t get_id2checksum(int flowid, int tools);
+static char * confirm_ident_str(void);
+
+
 /*****************************************************************************
  * public functions
  ****************************************************************************/
-struct confirm * confirm_create(const char *device, uint16_t icmpid) /* {{{ */
+struct confirm * confirm_create(const char *device, uint16_t icmpid, int tools) /* {{{ */
 {
 	struct confirm *confirm;
 
 	confirm = malloc(sizeof(struct confirm));
 	if(!confirm) logea(__FILE__, __LINE__, NULL);
 	confirm->icmpid = icmpid;
+	confirm->tools = tools;
 
 	confirm->events = pavl_create(event_cmp, NULL, NULL);
 	if(!confirm->events) goto out;
@@ -176,6 +183,7 @@ void confirm_destroy(struct confirm *confirm) /* {{{ */
 	pavl_destroy(confirm->events, event_destroy_pavl);
 	pavl_destroy(confirm->queries, query_destroy_pavl);
 	free(confirm);
+	logd(LOG_INFO, "%s ok\n", __func__);
 } /* }}} */
 
 void confirm_query(struct confirm *confirm, struct confirm_query *query) { /* {{{ */
@@ -187,6 +195,13 @@ void confirm_query(struct confirm *confirm, struct confirm_query *query) { /* {{
 /*****************************************************************************
  * static functions
  ****************************************************************************/
+static uint16_t get_id2checksum(int flowid, int tools){
+	if(tools | PROBER_REMAP_SCAMPER || tools | PROBER_REMAP_FAST_MDA){
+		return flowid; // in scamper, flowid == checksum
+	}
+	return id2checksum[flowid];
+}
+
 static void * confirm_thread(void *vconfirm) /* {{{ */
 {
 	logd(LOG_INFO, "%s started\n", __func__);
@@ -349,6 +364,14 @@ static int event_cmp(const void *a, const void *b, void *dummy)
  ****************************************************************************/
 static void event_run(struct confirm *confirm, struct event *event)
 {
+	char dst_str[INET_ADDRSTRLEN] = "0.0.0.0";
+	inet_ntop(AF_INET, &(event->query->dst), dst_str, INET_ADDRSTRLEN);
+	
+	char *timestr = confirm_ident_str();
+	logd(LOG_INFO,"%s: evlist_size=%d prober_probe=%s now=%s dst=%s\n", __func__, 
+		dlist_size(confirm->evlist), event->query->triggertime, timestr, dst_str);
+	free(timestr);
+	
 	switch(event->type) {
 	case EVENT_QUERY:
 		event_run_query(confirm, event);
@@ -406,7 +429,7 @@ static void event_run_query(struct confirm *conf, struct event *ev)
 	assert(ev->type == EVENT_QUERY);
 	char addr[INET_ADDRSTRLEN];
 	if(!inet_ntop(AF_INET, &query->dst, addr, INET_ADDRSTRLEN)) goto out;
-	logd(LOG_EXTRA, "query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
+	logd(LOG_EXTRA, "event_run query dst=%s ttl=%d flowid=%d\n", addr, query->ttl,
 				query->flowid);
 
 	if(query->ntries == 0) goto out_noconfirm;
@@ -437,7 +460,7 @@ static void event_run_sendpacket(struct confirm *conf, struct event *ev)
 {
 	uint16_t data;
 	struct confirm_query *query = ev->query;
-	uint16_t checksum = id2checksum[query->flowid];
+	uint16_t checksum = get_id2checksum(query->flowid, conf->tools);
 	assert(ev->type == EVENT_SENDPACKET);
 
 	data = confirm_data_pack(query->ttl, query->flowid);
@@ -486,6 +509,10 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 		goto out;
 	}
 
+	char addr[INET_ADDRSTRLEN];
+	if(!inet_ntop(AF_INET, &query->dst, addr, INET_ADDRSTRLEN)) goto out;
+	logd(LOG_EXTRA, "%s: answer for %s\n", __func__, addr);
+
 	query->ip = ev->query->ip;
 	query->answertime = ev->query->answertime;
 	confirm_query_destroy(ev->query);
@@ -500,6 +527,9 @@ static void event_run_answer(struct confirm *conf, struct event *ev)
 	logd(5, "%s no query for dst=%s ttl=%d flow=%d\n", __func__,
 			dump, ev->query->ttl, ev->query->flowid);
 	out:
+	inet_ntop(AF_INET, &(ev->query->dst), dump, INET_ADDRSTRLEN);
+	logd(5, "%s timeout for dst=%s ttl=%d flow=%d\n", __func__,
+			dump, ev->query->ttl, ev->query->flowid);
 	confirm_query_destroy(ev->query);
 } /* }}} */
 
@@ -518,6 +548,7 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 	query->dst = dst;
 	query->ttl = ttl;
 	query->flowid = flowid;
+	query->routing_event_id = 0;
 	query->ip = UINT_MAX;
 	query->probetime.tv_sec = 1;
 	query->timeout.tv_sec = 3;
@@ -526,6 +557,7 @@ confirm_query_create(uint32_t dst, uint8_t ttl, uint8_t flowid)
 
 void confirm_query_destroy(struct confirm_query *query)
 {
+	free(query->triggertime);
 	free(query);
 }
 
@@ -560,3 +592,14 @@ static void confirm_data_unpack(uint16_t data, uint8_t *ttl, uint8_t *flowid)
 	*ttl = (uint8_t)((data & 0xFF00) >> 8);
 	*flowid = (uint8_t)(data & 0xFF);
 } /* }}} */
+
+static char * confirm_ident_str(void)/*{{{*/
+{
+	struct tm gmtm;
+	time_t timett = time(NULL);
+	gmtime_r(&timett, &gmtm);
+	char *ident = malloc(256);
+	if(!ident) logea(__FILE__, __LINE__, NULL);
+	strftime(ident, 256, "%Y%m%d%H%M%S", &gmtm);
+	return ident;
+}/*}}}*/

@@ -1,8 +1,10 @@
 #include <stdlib.h>
 #include <assert.h>
+#include <stdio.h>
 
 #include "dlist.h"
 #include "log.h"
+#include "string.h"
 
 struct dlist *dlist_create(void) /* {{{ */
 {
@@ -65,6 +67,24 @@ void *dlist_pop_right(struct dlist *dl) /* {{{ */
 	return data;
 } /* }}} */
 
+void *dlist_push_left(struct dlist *dl, void *data) /* {{{ */
+{
+	struct dnode *node = malloc(sizeof(struct dnode));
+	if(!node) logea(__FILE__, __LINE__, NULL);
+
+	node->data = data;
+	node->prev = NULL;
+	node->next = dl->head;
+
+	if(dl->head) dl->head->prev = node;
+	dl->head = node;
+
+	if(dl->tail == NULL) dl->tail = node;
+
+	dl->count++;
+	return data;
+} /* }}} */
+
 void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 {
 	struct dnode *node = malloc(sizeof(struct dnode));
@@ -81,6 +101,34 @@ void *dlist_push_right(struct dlist *dl, void *data) /* {{{ */
 
 	dl->count++;
 	return data;
+} /* }}} */
+
+char* dlist_str(struct dlist *dl, char* (*convert_str)(void*), /* {{{ */
+		int max_size, char *delimiter)
+{
+	if(max_size <= 0) return NULL;				   
+	
+	/* 10 for empty. */
+	char *str = (char*)calloc(10 + max_size, sizeof(char));
+	if(!str) return NULL;
+
+	struct dnode *curr;							 
+	for(curr = dl->head; curr; curr = curr->next) { 
+		if(!curr->data) continue;
+		char *data_str = convert_str(curr->data);
+		strcat(str, data_str); 
+		strcat(str, delimiter);
+		free(data_str);
+	}											   
+
+	if(strlen(str) == 0){
+		free(str);
+		return NULL;
+	}
+	
+	str[strlen(str)-1] = '\0'; /* removes last delimiter */
+	return str;
+
 } /* }}} */
 
 void *dlist_find_remove(struct dlist *dl, void *data, /* {{{ */
@@ -102,6 +150,18 @@ void *dlist_find_remove(struct dlist *dl, void *data, /* {{{ */
 	return NULL;
 } /* }}} */
 
+void* dlist_search(struct dlist *dl, void *data, /* {{{ */
+		int (*cmp)(void *a, void *b, void *d), void *user_data)
+{
+	struct dnode *curr;
+	for(curr = dl->head; curr; curr = curr->next) {   
+		if(!curr->data) continue;					 
+		if(cmp(curr->data, data, user_data)) continue;
+		return curr->data;									 
+	}												 
+	return NULL;										 
+} /* }}} */
+
 int dlist_empty(struct dlist *dl) /* {{{ */
 {
 	if(dl->head == NULL) {
@@ -114,6 +174,10 @@ int dlist_empty(struct dlist *dl) /* {{{ */
 		return 0;
 	}
 } /* }}} */
+
+int dlist_size(struct dlist *dl){
+	return dl->count;
+}
 
 void * dlist_get_index(const struct dlist *dl, int idx) /* {{{ */
 {
@@ -141,4 +205,27 @@ void dlist_set_index(struct dlist *dl, int idx, void *data) /* {{{ */
 	}
 	if(!curr) return;
 	curr->data = data;
+} /* }}} */
+
+
+void* dlist_remove_index(struct dlist *dl, int idx) /* {{{ */
+{
+	struct dnode *curr;
+	if(idx >= 0) {
+		curr = dl->head;
+		while(curr && idx--) curr = curr->next;
+	} else {
+		curr = dl->tail;
+		while(curr && ++idx) curr = curr->prev;
+	}
+	if(!curr) return NULL;
+
+	void *ptr = curr->data;
+	if(dl->head == curr) dl->head = curr->next;
+	if(dl->tail == curr) dl->tail = curr->prev;
+	if(curr->prev) curr->prev->next = curr->next;
+	if(curr->next) curr->next->prev = curr->prev;
+	dl->count--;
+	free(curr);
+	return ptr;
 } /* }}} */

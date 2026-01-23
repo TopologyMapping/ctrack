@@ -31,7 +31,7 @@ struct sender * sender_create(const char *device) /* {{{ */
 	char errbuf[LIBNET_ERRBUF_SIZE];
 	char *dev;
 	struct sender *sender;
-
+    
 	dev = strdup(device);
 	if(!dev) logea(__FILE__, __LINE__, NULL);
 	sender = malloc(sizeof(struct sender));
@@ -42,7 +42,7 @@ struct sender * sender_create(const char *device) /* {{{ */
 	sender->ip = libnet_get_ipaddr4(sender->ln);
 	sender->icmptag = 0;
 	sender->iptag = 0;
-
+	
 	logd(LOG_INFO, "%s dev=%s ok\n", __func__, device);
 
 	return sender;
@@ -57,9 +57,9 @@ struct sender * sender_create(const char *device) /* {{{ */
 
 void sender_destroy(struct sender *sender) /* {{{ */
 {
-	logd(LOG_INFO, "%s ok\n", __func__);
 	libnet_destroy(sender->ln);
 	free(sender);
+	logd(LOG_INFO, "%s ok\n", __func__);
 } /* }}} */
 
 int sender_send_icmp(struct sender *sender, uint32_t dst, uint8_t ttl, /*{{{*/

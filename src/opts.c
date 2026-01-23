@@ -28,10 +28,11 @@ static int read_dst_list(struct opts *opts, char *optarg);
 void opts_usage(int argc, char **argv)
 {
 printf("\nusage: %s -d FILE -i DEV -l RATE -m SECS -M SECS ", argv[0]);
-printf("         -s FILE -S SECS -p PATH\n");
-printf("         [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
-printf("         [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
-printf("         [-H FLOAT] [-G]\n");
+printf("		 -s FILE -S SECS -p PATH\n");
+printf("		 [-a INT] [-C PATH] [-T TOOLS] [-o DIR] [-P] [-R PERIOD]\n");
+printf("		 [-A PERIOD] [-t] [-L] [-r PATH] [-f PATH] [-x ID]\n");
+printf("		 [-H FLOAT] [-G] [-t] [-F] [-Z TTL] [-U ALGORITHM] [-K PORT] [-N PORT] [-I] [-D]\n");
+printf("		 -y or -p is required\n");
 printf("\n");
 printf("\t-d FILE\t\tFILE of destinations to probe, one IPv4 per line.\n");
 printf("\t\t\tmaximum number of destinations is %d.\n", OPTS_MAX_DSTS);
@@ -40,13 +41,14 @@ printf("\t-l RATE\t\tprobing RATE to track changes (probes/second).\n");
 printf("\t-L\t\tinclude remapping costs in probing budget [default=false]\n");
 printf("\t-m SECS\t\tprobe paths at most every SECS.\n");
 printf("\t-M SECS\t\tprobe paths at least every SECS.\n");
-printf("\t-T TOOLS\tremap tools (0 remaprt [def], 1 paristr, 2 both).\n");
+//printf("\t-T TOOLS\tremap tools (0 remaprt, 1 scamper [def], 2 fast-mda\n");
 printf("\t-s FILE\t\tpreprocessed data for NN4 (format is specific).\n");
 printf("\t-S SECS\t\tprediction horizon used in -s FILE.\n");
 printf("\t-p PATH\t\tpath to scamper executable.\n");
 printf("\t-r PATH\t\tpath to remaproute executable.\n");
+printf("\t-y PATH\t\tpath to fastmda executable.\n");
 printf("\t-f PATH\t\tpath to the lock file [default=%s]\n", DEFAULT_LOCKFILE);
-printf("\t-x ID\t\tICMP ID used in detection probes.\n");
+printf("\t-x ID\t\tICMP base ID used in detection probes: # used [base,base+3].\n");
 printf("\t-a INT\t\tnum of paths to store in alias database [default=10].\n");
 printf("\t-C PATH\t\thttp path where new paths should be posted.\n");
 printf("\t-o DIR\t\toutput directory.\n");
@@ -56,18 +58,23 @@ printf("\t-A PERIOD\trealloc rates every PERIOD seconds [default=60].\n");
 printf("\t-H PERIOD\thistory for average remapping cost [default=86400.0]\n");
 printf("\t-G\t\tallocate the same probing rate to all paths [disabled]\n");
 printf("\t-t\t\ttest run. measure once and exit.\n");
+printf("\t-F\t\tEnables event module to verify intersecting paths\n");
 printf("\t-Z TTL\t\tDTrack sends probes from TTL [default=1]\n");
+printf("\t-U ALGORITHM\t\tprobing algorithm(0 per-link [def], 1 per-hop).\n");
 printf("\t-K Port\t\tPort to send commands to scamper (0 [def]: uses -p to trigger measurements).\n");
-printf("\t-n INT\t\tMax scamper instances in parallel [default=1000].\n");
+printf("\t-N Port\t\tPort to send IP to IP2ASN daemon.\n");
+printf("\t-I\t\tPriorize intersecting paths when probing with routing event module.\n");
+printf("\t-D Output path diffs.\n");
 }
 
 struct opts * opts_parse(int argc, char **argv)
 {
-	char opt;
-	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:f:x:C:o:PR:H:tA:GZ:K:n:";
+	unsigned char opt;
+	char *optstring = "d:i:l:Lm:M:T:s:S:p:r:y:f:x:C:o:PR:H:tA:GFZ:U:K:N:DI";
 
 	struct opts *opts = malloc(sizeof(struct opts));
 	if(!opts) logea(__FILE__, __LINE__, NULL);
+	opts->priorize_intersecting_paths = 0;
 	opts->dstlist = NULL;
 	opts->dstcnt = 0;
 	opts->iface = NULL;
@@ -75,29 +82,43 @@ struct opts * opts_parse(int argc, char **argv)
 	opts->budget_control = 0;
 	opts->min_probe_period = 0;
 	opts->max_probe_period = 0;
-	opts->remap_tools = PROBER_REMAP_SCAMPER;
+	opts->remap_tools = 0;
 	opts->nn4_fn = NULL;
 	opts->nn4_prediction_horizon = 0;
+	opts->skip_tracking = 0;
 	opts->scamper_path = NULL;
 	opts->remaprt_path = NULL;
+	opts->fastmda_path = NULL;
 	opts->lockfile_path = strdup(DEFAULT_LOCKFILE);
 	opts->lockfile_fd = -1;
-	opts->num_path_aliases = 10;
+	opts->icmpid = getpid();
 	opts->newpath_post = NULL;
 	opts->output_dir = NULL;
 	opts->output_probes = 0;
 	opts->output_rates_period = 0;
 	opts->realloc_period = 60;
-	opts->max_scamper_instances = 1000;
 	timespec_fromdouble(86400.0, &opts->rmpcost_hist);
+	opts->num_path_aliases = 10;
 	opts->homogeneous_rates = 0;
-	opts->skip_tracking = 0;
+	opts->routing_event_module = 0;
 	opts->initial_ttl = 1;
+	opts->probing_algorithm = 0;
 	opts->scamper_port = 0;
+	opts->ip2asn_port = 0;
+	opts->output_diff = 0;
 
-	while((opt = getopt(argc, argv, optstring)) != -1) {
+	while((opt = getopt(argc, argv, optstring)) != 255) {
 		struct stat statbuf;
 		switch(opt) {
+		case 'D':
+			opts->output_diff = 1;
+			break;
+		case 'Z':
+			opts->initial_ttl = atoi(optarg);
+			break;
+		case 'F':
+			opts->routing_event_module = 1;
+			break;
 		case 'd':
 			if(read_dst_list(opts, optarg)) goto out_eval;
 			break;
@@ -120,22 +141,6 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period = atoi(optarg);
 			if(opts->max_probe_period <= 0) goto out_eval;
 			break;
-		case 'T':
-			switch(atoi(optarg)) {
-			case 0:
-				opts->remap_tools = PROBER_REMAP_REMAPRT;
-				break;
-			case 1:
-				opts->remap_tools = PROBER_REMAP_SCAMPER;
-				break;
-			case 2:
-				opts->remap_tools = PROBER_REMAP_REMAPRT |
-						PROBER_REMAP_SCAMPER;
-				break;
-			default:
-				goto out_eval;
-			}
-			break;
 		case 's':
 			opts->nn4_fn = strdup(optarg);
 			if(!opts->nn4_fn) logea(__FILE__, __LINE__, NULL);
@@ -146,12 +151,20 @@ struct opts * opts_parse(int argc, char **argv)
 		case 'p':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->scamper_path = strdup(optarg);
+			opts->remap_tools |= PROBER_REMAP_SCAMPER;
 			if(!opts->scamper_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'r':
 			if(access(optarg, R_OK | X_OK)) goto out_eval;
 			opts->remaprt_path = strdup(optarg);
+			opts->remap_tools |= PROBER_REMAP_REMAPRT;
 			if(!opts->remaprt_path) logea(__FILE__, __LINE__,NULL);
+			break;
+		case 'y':
+			//if(access(optarg, R_OK | X_OK)) goto out_eval; //runs from docker
+			opts->fastmda_path = "docker run --rm ghcr.io/dioptra-io/fast-mda-traceroute ";
+			opts->remap_tools |= PROBER_REMAP_FAST_MDA;
+			if(!opts->fastmda_path) logea(__FILE__, __LINE__,NULL);
 			break;
 		case 'f':
 			assert(opts->lockfile_path);
@@ -200,15 +213,17 @@ struct opts * opts_parse(int argc, char **argv)
 		case 't':
 			opts->skip_tracking = 1;
 			break;
-		case 'Z':
-			opts->initial_ttl = atoi(optarg);
+		case 'U':
+			opts->probing_algorithm = atoi(optarg);
 			break;
 		case 'K':
 			opts->scamper_port = atoi(optarg);
 			break;
-		case 'n':
-			opts->max_scamper_instances = atoi(optarg);
-			if(opts->max_scamper_instances <= 0) goto out_eval;
+		case 'N':
+			opts->ip2asn_port = atoi(optarg);
+			break;
+		case 'I':
+			opts->priorize_intersecting_paths = 1;
 			break;
 		default:
 			goto out_eval;
@@ -222,7 +237,8 @@ struct opts * opts_parse(int argc, char **argv)
 			opts->max_probe_period == 0 ||
 			opts->nn4_fn == NULL ||
 			opts->nn4_prediction_horizon == 0 ||
-			opts->scamper_path == NULL) goto out_destroy;
+			!(opts->remap_tools & PROBER_REMAP_FAST_MDA ||
+			opts->remap_tools & PROBER_REMAP_SCAMPER)) goto out_destroy;
 
 	return opts;
 
@@ -244,6 +260,7 @@ void opts_destroy(struct opts *opts)
 	if(opts->nn4_fn) free(opts->nn4_fn);
 	if(opts->dstlist) free(opts->dstlist);
 	if(opts->iface) free(opts->iface);
+	if(opts->lockfile_path) free(opts->lockfile_path);
 	free(opts);
 }
 
