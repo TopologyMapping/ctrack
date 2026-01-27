@@ -912,20 +912,29 @@ struct event* dtrack_build_routing_event(struct path *lcz_path, uint32_t dst,
 			assert(iface_lcz);
 			struct ifinfoev *info = map_find(dt->iface2infoev, iface_lcz, NULL);
 			assert(info);
-			uint32_t ip = iface_ip(iface_lcz);
+			uint32_t lcz_ip = iface_ip(iface_lcz);
 
 			// Process each path that intersects the iface
 			struct pavl_map_trav trav;
 			struct path *ipath = map_t_first(&trav, info->dst2path, NULL);
 			for(; ipath; ipath = map_t_next(&trav, NULL)) {
 				uint32_t ipath_dst = path_dst(ipath);
-				if(ipath_dst == dst) continue;
+				/* ipath_dst == ip means that the destination of the ipath is one
+					of the hops of the intersection. It may cause an error if the path
+					does not reach the destination as path_create_str() adds the destination
+					as an iface in iface map. So, when we look for this IP in the path, we will
+					find it but its TTL will be out of range. We skip this rare case.
+				*/
+				if(ipath_dst == dst || ipath_dst == lcz_ip) continue;
+
+				inet_ntop(AF_INET, &ipath_dst, ipath_dst_str, INET_ADDRSTRLEN);
 				
-				struct iface *if_ipath = iface_from_ip(ipath, ip);
+				struct iface *if_ipath = iface_from_ip(ipath, lcz_ip);
 				assert(if_ipath);
 				uint8_t if_ttl = iface_ttl(if_ipath);
 				struct pathhop *hop_ipath = path_get_pathhop(ipath, if_ttl);
-				assert(hop_ipath && if_ttl == pathhop_ttl(hop_ipath));
+				assert(hop_ipath);
+				assert(if_ttl == pathhop_ttl(hop_ipath));
 				assert(!pathhop_star(hop_ipath));
 				ev_add_ipath_info(ev, ipath_dst, lcz_ttl, hop_ipath);
 			}
